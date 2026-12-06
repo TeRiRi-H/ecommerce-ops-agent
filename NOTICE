@@ -1,0 +1,13 @@
+星帆 · 电商经营 Agent & Text2SQL 工作台
+Copyright 2026 Wang Haifeng (王海沣)
+
+This product includes software developed based on:
+  text-to-sql-agent (https://github.com/shreyabaid007/text-to-sql-agent)
+  Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Modifications and enhancements:
+- Built-in anonymized multi-store e-commerce sandbox (DuckDB)
+- Server-trusted store tenant isolation and sqlglot AST safety guardrails
+- E-commerce operational Skills registry and daily report context engineering
+- OpenAI-compatible LLM adapter, keyless Demo Mode, and rate limiting
+- Agent evaluation & regression suite (Eval) and Chinese workbench UI
