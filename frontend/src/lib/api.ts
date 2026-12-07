@@ -7,17 +7,30 @@ import {
   StoreInfo,
 } from "./types";
 
-const RAW_API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/+$/, "");
+function resolveApiRoot(): string {
+  const configured = process.env.NEXT_PUBLIC_API_URL;
+  // When deployed behind Nginx reverse proxy (or explicitly empty), use same-origin relative paths
+  if (configured !== undefined) {
+    const raw = configured.trim().replace(/\/+$/, "");
+    if (!raw) return "";
+    if (raw.endsWith("/v1/api")) return raw.slice(0, -"/v1/api".length);
+    if (raw.endsWith("/api")) return raw.slice(0, -"/api".length);
+    return raw;
+  }
+  if (typeof window !== "undefined") {
+    return window.location.port === "3000" ? "http://localhost:8000" : "";
+  }
+  return "http://localhost:8000";
+}
 
-// Support both http://host:8000 and http://host:8000/v1/api style env configs
-export const API_ROOT = RAW_API_BASE.endsWith("/v1/api")
-  ? RAW_API_BASE.slice(0, -"/v1/api".length)
-  : RAW_API_BASE.endsWith("/api")
-  ? RAW_API_BASE.slice(0, -"/api".length)
-  : RAW_API_BASE;
+export const API_ROOT = resolveApiRoot();
+
+function apiUrl(path: string): string {
+  return `${API_ROOT}${path}`;
+}
 
 async function getJson<T>(path: string): Promise<T> {
-  const res = await fetch(`${API_ROOT}${path}`, { cache: "no-store" });
+  const res = await fetch(apiUrl(path), { cache: "no-store" });
   if (!res.ok) {
     const text = await res.text();
     throw new Error(text || `请求失败 (${res.status})`);
@@ -50,7 +63,7 @@ export async function fetchEvalCases(): Promise<{ cases: EvalCaseItem[] }> {
 }
 
 export async function runEvalSuite(): Promise<EvalRunResponse> {
-  const res = await fetch(`${API_ROOT}/api/eval/run`, {
+  const res = await fetch(apiUrl("/api/eval/run"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
   });
@@ -62,5 +75,5 @@ export async function runEvalSuite(): Promise<EvalRunResponse> {
 }
 
 export function getChatStreamUrl(): string {
-  return `${API_ROOT}/api/chat/stream`;
+  return apiUrl("/api/chat/stream");
 }
