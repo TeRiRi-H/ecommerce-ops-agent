@@ -23,7 +23,7 @@ class Settings(BaseSettings):
     cors_origins: str = "*"
     openai_api_key: str = ""
     openai_base_url: str = "https://api.deepseek.com/v1"
-    openai_model: str = "deepseek-chat"
+    openai_model: str = "deepseek-flash"
     demo_mode_only: bool = False
     duckdb_path: str = ":memory:"
     rate_limit_rpm: int = 30

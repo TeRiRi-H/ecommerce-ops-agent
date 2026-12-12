@@ -5,6 +5,11 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { ChatMessage, SqlGuardResult } from "@/lib/types";
 
+export const toolLabels: Record<string, string> = {
+  sales: "成交概览", channels: "渠道占比", products: "热销商品", members: "会员分层",
+  diagnose: "GMV 诊断", inventory: "补货排查", daily: "经营日报",
+};
+
 interface Props {
   message: ChatMessage;
 }
@@ -269,6 +274,20 @@ export default function MessageBubble({ message }: Props) {
           </div>
         )}
 
+        {message.tools?.length ? (
+          <div className="flex flex-wrap gap-2 items-center py-1" aria-label="工具执行记录">
+            {message.tools.map((tool, index) => (
+              <span key={index} className="rounded-md bg-slate-100 text-slate-700 text-xs px-3 py-2">
+                {tool.ok === undefined ? (message.status ? "中止" : "执行中") : tool.ok ? "✓" : "未完成"}
+                {" "}{[toolLabels[tool.name], tool.args.period, tool.args.channel].filter(Boolean).join(" · ")}
+              </span>
+            ))}
+            {!!message.modelCalls && <span className="text-xs text-slate-500">模型请求 {message.modelCalls} 次</span>}
+          </div>
+        ) : null}
+        {message.corrections?.map((reason, i) => (
+          <p key={i} className="text-xs text-amber-800">工具调用校验 · {reason}</p>
+        ))}
         {message.content && (
           <div className="prose prose-sm max-w-none text-sm leading-relaxed text-slate-800 pt-1">
             <ReactMarkdown
@@ -355,14 +374,15 @@ export default function MessageBubble({ message }: Props) {
 }
 
 export function Audit({ message, expanded = false }: { message: ChatMessage; expanded?: boolean }) {
-  if (!message.guard || !message.execResult) return null;
-  const steps = [
-    ...(message.repair ? [message.repair] : []),
-    { ...message.execResult, name: message.intent, guard: message.guard },
-    ...(message.evidence?.trace ?? []),
-  ];
+  const steps = message.tools?.flatMap(tool => tool.trace ?? []) ?? [];
+  if (message.guard && message.execResult) {
+    if (message.repair) steps.push(message.repair);
+    steps.push({ ...message.execResult, name: message.intent ?? "经营查询", guard: message.guard },
+      ...(message.evidence?.trace ?? []));
+  }
+  if (!steps.length) return null;
   return (
-    <details open={expanded || !message.execResult.ok} className="mt-4 rounded-xl bg-card p-3 text-foreground text-xs">
+    <details open={expanded || steps.some(step => !step.ok)} className="mt-4 rounded-xl bg-card p-3 text-foreground text-xs">
       <summary className="cursor-pointer">查看取数依据 · {steps.length} 次查询 · SQL、校验与结果</summary>
       {steps.map((step, index) => (
         <div key={index} className="pt-2">

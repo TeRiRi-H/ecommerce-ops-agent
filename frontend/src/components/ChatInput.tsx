@@ -1,10 +1,10 @@
 "use client";
 
 import { useState, useRef } from "react";
-import { ChatMode } from "@/lib/types";
+
 
 interface Props {
-  onSend: (content: string, mode: ChatMode) => void;
+  onSend: (content: string) => void;
   disabled: boolean;
   streaming: boolean;
   onStop: () => void;
@@ -19,7 +19,7 @@ export default function ChatInput({ onSend, disabled, streaming, onStop, storeNa
   const handleSubmit = () => {
     const trimmed = text.trim();
     if (!trimmed || disabled) return;
-    onSend(trimmed, "generate");
+    onSend(trimmed);
     setText("");
     if (textareaRef.current) {
       textareaRef.current.style.height = "auto";

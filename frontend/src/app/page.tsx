@@ -58,7 +58,7 @@ export default function Home() {
   const [prompt, setPrompt] = useState<{ prompt: string } | null>(null);
   const [focus, setFocus] = useState("");
   const [settings, save] = useState<LlmSettings>({
-    apiKey: "", baseUrl: "https://api.deepseek.com/v1", model: "deepseek-chat", forceDemo: false,
+    apiKey: "", baseUrl: "https://api.deepseek.com/v1", model: "deepseek-flash", forceDemo: false,
   });
 
   useEffect(() => {

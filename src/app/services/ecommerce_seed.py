@@ -185,6 +185,7 @@ def _ensure_tables_exist(conn: duckdb.DuckDBPyConnection) -> bool:
 def init_ecommerce_sandbox(
     db_path: Path | str | None = None,
     force_reset: bool = False,
+    *, as_of: date | None = None,
 ) -> duckdb.DuckDBPyConnection:
     """Initialize the anonymized multi-store DuckDB sandbox and return a connection."""
     target = Path(db_path) if db_path else DEFAULT_DUCKDB_PATH
@@ -280,7 +281,7 @@ def init_ecommerce_sandbox(
     conn.executemany("INSERT INTO products VALUES (?, ?, ?, ?, ?, ?, ?, ?)", product_rows)
 
     # Anchor dates to a fixed rolling 30-day window relative to today so demos always look fresh.
-    today = date.today()
+    today = as_of or date.today()
     start_day = today - timedelta(days=29)
 
     order_rows: list[tuple[Any, ...]] = []

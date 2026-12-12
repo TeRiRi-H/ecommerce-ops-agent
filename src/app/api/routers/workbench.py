@@ -12,6 +12,8 @@ from pydantic import BaseModel, Field
 
 from app.config import get_settings
 from app.services.agent_runner import run_agent_stream
+from app.services.dialogue import Context
+from app.services.tool_agent import run_tools
 from app.services.ecommerce_seed import (
     STORES,
     fetch_schema_with_counts,
@@ -33,6 +35,7 @@ class WorkbenchChatRequest(BaseModel):
     question: str = Field(..., min_length=1, max_length=2000)
     store_id: str = Field(default="store_001")
     mode: str = Field(default="generate")
+    context: Context | None = None
     force_demo: bool = Field(default=False)
     api_key: str | None = Field(default=None)
     base_url: str | None = Field(default=None)
@@ -139,22 +142,19 @@ async def stream_workbench_chat(
     effective_base = settings.openai_base_url.strip()
     if user_key:
         effective_base = (payload.base_url or header_base or effective_base).strip()
-    effective_model = (payload.model or header_model or settings.openai_model).strip()
+    effective_model = settings.openai_model.strip()
+    if user_key:
+        effective_model = (payload.model or header_model or effective_model).strip()
 
     async def event_generator() -> AsyncIterator[str]:
         try:
-            async for ev_type, ev_data in run_agent_stream(
-                conn=conn,
-                question=payload.question,
-                trusted_store_id=payload.store_id,
-                mode=payload.mode,
-                llm_config={
-                    "api_key": effective_key,
-                    "base_url": effective_base,
-                    "model": effective_model,
-                    "force_demo": "1" if payload.force_demo else "",
-                },
-            ):
+            cfg = {"api_key": effective_key, "base_url": effective_base, "model": effective_model,
+                   "force_demo": "1" if payload.force_demo else ""}
+            if payload.mode == "agent":
+                events = run_tools(conn, payload.question, payload.store_id, payload.context, cfg)
+            else:
+                events = run_agent_stream(conn, payload.question, payload.store_id, payload.mode, cfg)
+            async for ev_type, ev_data in events:
                 yield _sse_line(ev_type, ev_data)
         except Exception as exc:
             # Sanitize potential secret fragments if any error echoes auth headers

@@ -78,7 +78,12 @@ export function applyEvent(msg: ChatMessage, event: SSEEvent): ChatMessage {
     case "repair": return { ...msg, repair: data };
     case "evidence": return { ...msg, evidence: data };
     case "answer_delta": return { ...msg, content: msg.content + data.delta };
-    case "complete": return { ...msg, status: data.status };
+    case "model_usage": return { ...msg, modelCalls: (msg.modelCalls ?? 0) + 1 };
+    case "tool_start": return { ...msg, tools: [...(msg.tools ?? []), data] };
+    case "tool_result": return { ...msg, tools: [...(msg.tools ?? []).slice(0, -1), data] };
+    case "tool_error": return { ...msg, corrections: [...(msg.corrections ?? []), data.reason] };
+    case "clarification": return { ...msg, choices: data.choices };
+    case "complete": return { ...msg, status: data.status, context: data.context };
     case "error": throw new Error(data.error || "查询未完成");
     default: return msg;
   }

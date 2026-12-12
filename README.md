@@ -9,7 +9,7 @@
 
 **一家店本周多卖了 3,517 元，增长来自哪里？哪些商品需要补货？**
 
-星帆用三家模拟店铺的订单、商品与库存做经营复盘。先看渠道增减额，进入商品明细，再把低库存商品整理成可复核的补货草稿。每一步都能展开查看 SQL、校验记录和数据行。无需 API Key 即可运行，接入 OpenAI 兼容接口后可做自由问数。
+星帆用三家模拟店铺的订单、商品与库存做经营复盘。先看渠道增减额，进入商品明细，再把低库存商品整理成可复核的补货草稿。每一步都能展开查看 SQL、校验记录和数据行。无需 API Key 即可运行，接入支持工具调用的 OpenAI 兼容模型后，可让模型选择查询、诊断和库存工具。
 
 ![经营概览，按渠道拆分 GMV 变化并查看商品明细](docs/overview.png)
 
@@ -25,6 +25,40 @@
 
 ![按可售天数排序，复核补货量并导出 CSV](docs/stock.png)
 
+## 智能问数与工具调用
+
+在「智能问数」选择 **经营 Agent**，试试以下两条路径。
+
+- 输入“查看抖音小店的成交额”。系统追问日期，选择“昨天”，再问“那天猫呢？”和“换成近 7 天”。每轮只传递店铺、任务、时间、渠道和待澄清字段，不保存原始聊天记录。清空对话、离开问数或换店会重置条件。
+- 输入“先查近 7 天热销商品，再看哪些商品需要补货”。展开取数依据，核对商品销量和补货量来自哪些查询。无 Key 时使用本地规则，配置模型时通过 [Tool Calling](https://api-docs.deepseek.com/guides/tool_calls/) 选择工具。
+
+![先确认时间，再切换渠道的多轮对话](docs/agent.png)
+
+**可选工具**包括成交概览、渠道占比、热销商品、会员分层、GMV 诊断、补货排查和经营日报。服务端先解析可识别的条件，遇到关键字段不全或歧义时返回选择项。模型根据问题与条件选择工具，服务端用 Pydantic 校验参数，执行受约束的查询，将结果作为 tool 消息回传给模型。模型可继续调用其他工具或结束。
+
+- 每个请求最多 4 轮模型调用、3 个已执行工具。允许一次参数修正，未知工具直接终止。工具不接收 SQL 或店铺 ID。数字结论由程序根据结果行组装，模型自由文本不作为金额依据。
+- 前端通过 SSE 展示工具参数、查询、结果与修正提示。实际调用失败会标记错误或部分完成，不用规则结果替代模型实测。**单次问数 / Text2SQL** 仍保留原来的单轮 SQL 生成与字段绑定修正路径。
+
+## 真实模型评测
+
+在 **Eval 回归 → DeepSeek 实测报告** 查看[逐题记录](frontend/src/lib/eval-report.json)。页面展示一次脱敏的历史运行，打开页面不会调用外部模型。
+
+| 实验 | 结果 | 含义 |
+| --- | --- | --- |
+| DeepSeek Flash 常规取数 | 首次 14/14，最终 14/14 | 28 次模型请求，39,994 tokens。逐题耗时 P95 为 3,071 ms，包含查询和模型往返。常规题未触发修正。 |
+| 参数澄清 | 2/2 | 由服务端规则处理，未调用模型。 |
+| 独立故障注入 | 3 次错误均被拦截，修正后 3/3 通过 | 人为修改模型首次返回的时间、渠道或参数集合，再让真实模型修正。另计 9 次请求、12,175 tokens。 |
+
+固定模拟数据截止 2026-12-13。评分比较工具集合，并用独立参考 SQL 核对关键金额、订单数、商品或补货量。两道追问题使用预设的上一轮条件。首次通过要求最终结果正确且没有发生工具校验错误，最终通过允许一次校正。这是小样本功能回归，未评估开放域生成质量，也不能把故障注入的恢复率视作自然问答准确率提升。
+
+在仓库根目录运行以下命令。默认走本地规则。带 `--live` 的命令会消耗模型额度，需事先设置进程环境变量 `OPENAI_API_KEY`、`OPENAI_BASE_URL`、`OPENAI_MODEL`。使用 DeepSeek 也可以加 `--key-file` 指向仓库外的密钥文件。
+
+```bash
+python scripts/evaluate_agent.py --out tmp/rules.json
+python scripts/evaluate_agent.py --live --out tmp/live.json
+python scripts/evaluate_agent.py --live --faults --out tmp/repair.json
+```
+
 ## 设计与数据口径
 
 | 问题 | 实现 | 可验证的边界 |
@@ -32,7 +66,7 @@
 | 如何避免模型算错钱？ | 固定任务由后端执行 SQL，金额按分核对两期大盘、渠道、商品行。GMV 仅计 paid，refunded 单列，cancelled 排除。 | 数据缺日、金额不一致或子查询失败时暂停归因。订单与商品分开聚合，避免一单多商品重复加总。 |
 | 如何解释渠道变化？ | 量的贡献等于订单量差乘两期平均客单价，余下变化归入客单价。两期中任一期无支付订单时不拆分。 | 给出会计分解，无法据此断定活动、投放或缺货导致销量变化。访客按日加总，未跨日去重。 |
 | 如何从诊断走到行动？ | 现货不高于安全库存的 SKU 进入清单。建议量等于安全库存缺口加上全店近 7 日销量乘 3/7 向上取整。 | 3 天是演示假设。没有采购在途、交货期与历史库存数据，结果需人工调整。 |
-| 模型在什么环节工作？ | 经营日报、补货、七日归因使用固定查询。自由问数可用模型生成 SQL、流式解读结果，字段绑定错误最多修正一次，修正后重新校验。 | 无 Key 时使用关键词和模板，覆盖有限的问法。问数逐次独立，渠道追问显式携带渠道名，不依赖会话记忆。 |
+| 模型在什么环节工作？ | 经营日报、补货、七日归因使用固定查询。自由问数可用模型生成 SQL、流式解读结果，字段绑定错误最多修正一次，修正后重新校验。 | 无 Key 时使用关键词和模板，覆盖有限的问法。经营 Agent 继承结构化条件，Text2SQL 单独执行。 |
 | 店铺隔离做到哪一步？ | 服务端检查所选店铺是否在样例列表中，sqlglot 检查单语句、只读、表范围、店铺字面量与 LIMIT，复制当前店铺的相关表到独立内存库再执行。 | 三个模拟店铺均可选，未接入用户身份鉴权。默认 5 秒阈值在 SQL 返回后检查，不会主动取消慢查询。不要直接接生产库。 |
 
 ## 代码导航
@@ -43,6 +77,8 @@
 | 任务路由与指标计算 | [skills_registry.py](src/app/services/skills_registry.py) · [diagnosis.py](src/app/services/diagnosis.py) |
 | 沙箱与 SQL 校验 | [ecommerce_seed.py](src/app/services/ecommerce_seed.py) · [sql_guard.py](src/app/services/sql_guard.py) |
 | Next.js 工作台 | [Operations.tsx](frontend/src/components/Operations.tsx) · [Trend.tsx](frontend/src/components/Trend.tsx) · [事件处理](frontend/src/lib/sse.ts) |
+| 工具调用与对话状态 | [tool_agent.py](src/app/services/tool_agent.py) · [dialogue.py](src/app/services/dialogue.py) |
+| 真实模型评测 | [agent_eval.py](src/app/services/agent_eval.py) · [evaluate_agent.py](scripts/evaluate_agent.py) · [test_tool_agent.py](tests/test_tool_agent.py) |
 | 回归验证 | [eval_suite.py](src/app/services/eval_suite.py) · [test_workbench.py](tests/test_workbench.py) |
 
 沙箱包含 stores、products、orders、order_items 和 daily_metrics 五张表。默认工作台使用 FastAPI、OpenAI SDK、sqlglot、DuckDB 与 Next.js，运行该路径无需 PostgreSQL 或 LangGraph。
@@ -60,7 +96,11 @@
 | `POST` | `/api/eval/run` | 运行全量 Eval 回归测试并返回分维度通过率 |
 | `POST` | `/api/chat/stream` | 经营对话与 Skill 执行主入口（`text/event-stream`） |
 
-### SSE 流式事件顺序
+### SSE 流式事件
+
+发送 `mode="agent"` 可以使用多轮工具调用。将上次 `complete.context` 随下次请求的 `context` 字段一同发送。需要澄清时返回 `clarification`，取数时依次发送 `tool_start` 和包含 SQL 审计的 `tool_result`，校验异常发送 `tool_error`，模型用量通过 `model_usage` 返回。业务结果通过 `answer_delta` 和 `complete` 输出。
+
+固定报表和单轮问数的事件如下。
 
 ```text
 event: skill_selected   # 路由命中的 Skill、运行模式（demo / live_llm）与当前 store_id
@@ -119,8 +159,8 @@ npm run dev
 ### 3. 运行自动化测试
 
 ```bash
-# Windows PowerShell 使用 .\.venv\Scripts\python.exe -m pytest -v tests/test_workbench.py
-python -m pytest -v tests/test_workbench.py
+# Windows PowerShell 使用 .\.venv\Scripts\python.exe -m pytest -v tests
+python -m pytest -v tests
 ```
 
 工作台 Eval 包含 12 条本地规则用例，覆盖路由、金额、日期、库存、跨店与 SQL 拦截。pytest 另测数据缺日、零基数、商品对账、零销量、SSE 和模型修正分支。模型调用使用 mock，不衡量真实模型准确率。
@@ -139,7 +179,7 @@ python -m pytest -v tests/test_workbench.py
 | `DEMO_MODE_ONLY` | `false` | 设为 `true` 时忽略服务端 Key 仅开放演示模式（公网部署推荐，仍允许前端 BYOK） |
 | `OPENAI_API_KEY` | 空 | OpenAI 兼容模型密钥；留空自动走免 Key 演示模式 |
 | `OPENAI_BASE_URL` | `https://api.deepseek.com/v1` | 模型接口地址（支持 DeepSeek / 通义千问 / 硅基流动 / OpenAI） |
-| `OPENAI_MODEL` | `deepseek-chat` | 默认模型名称 |
+| `OPENAI_MODEL` | `deepseek-flash` | 默认模型名称 |
 | `RATE_LIMIT_RPM` | `30` | 单 IP 每分钟请求限流阈值 |
 | `NEXT_PUBLIC_API_URL` | `http://localhost:8000` | 前端构建时 API 基址；Nginx 同域反代部署设为空字符串 `""` 走同源相对路径 |
 

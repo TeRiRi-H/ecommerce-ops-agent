@@ -1,0 +1,504 @@
+{
+  "model": {
+    "snapshot": "2026-12-13",
+    "mode": "model",
+    "model": "deepseek-flash",
+    "planned": 16,
+    "scored": 14,
+    "first_pass": 14,
+    "final_pass": 14,
+    "recovered": 0,
+    "clarifications": 2,
+    "clarification_total": 2,
+    "model_calls": 28,
+    "tokens": 39994,
+    "p95_ms": 3071,
+    "results": [
+      {
+        "question": "昨天店里一共收到了多少实付金额？支付了几单？",
+        "store_id": "store_001",
+        "prior": null,
+        "expected": [
+          "sales"
+        ],
+        "clarify": null,
+        "actual": [
+          "sales"
+        ],
+        "arguments": [
+          {
+            "period": "昨天",
+            "channel": "全店"
+          }
+        ],
+        "first_pass": true,
+        "final_pass": true,
+        "failure": "",
+        "errors": [],
+        "elapsed_ms": 2266,
+        "model_calls": 2,
+        "tokens": 2606
+      },
+      {
+        "question": "今天的营业额和退款金额是多少？",
+        "store_id": "store_002",
+        "prior": null,
+        "expected": [
+          "sales"
+        ],
+        "clarify": null,
+        "actual": [
+          "sales"
+        ],
+        "arguments": [
+          {
+            "period": "今天",
+            "channel": "全店"
+          }
+        ],
+        "first_pass": true,
+        "final_pass": true,
+        "failure": "",
+        "errors": [],
+        "elapsed_ms": 1412,
+        "model_calls": 2,
+        "tokens": 2590
+      },
+      {
+        "question": "列出近30天各渠道成交占比。",
+        "store_id": "store_003",
+        "prior": null,
+        "expected": [
+          "channels"
+        ],
+        "clarify": null,
+        "actual": [
+          "channels"
+        ],
+        "arguments": [
+          {
+            "period": "近30天"
+          }
+        ],
+        "first_pass": true,
+        "final_pass": true,
+        "failure": "",
+        "errors": [],
+        "elapsed_ms": 2406,
+        "model_calls": 2,
+        "tokens": 2746
+      },
+      {
+        "question": "近7天抖音小店的GMV是多少？",
+        "store_id": "store_001",
+        "prior": null,
+        "expected": [
+          "sales"
+        ],
+        "clarify": null,
+        "actual": [
+          "sales"
+        ],
+        "arguments": [
+          {
+            "period": "近7天",
+            "channel": "抖音小店"
+          }
+        ],
+        "first_pass": true,
+        "final_pass": true,
+        "failure": "",
+        "errors": [],
+        "elapsed_ms": 1604,
+        "model_calls": 2,
+        "tokens": 2566
+      },
+      {
+        "question": "近7天卖得最好的商品有哪些？按销售额排。",
+        "store_id": "store_002",
+        "prior": null,
+        "expected": [
+          "products"
+        ],
+        "clarify": null,
+        "actual": [
+          "products"
+        ],
+        "arguments": [
+          {
+            "period": "近7天",
+            "channel": "全店"
+          }
+        ],
+        "first_pass": true,
+        "final_pass": true,
+        "failure": "",
+        "errors": [],
+        "elapsed_ms": 3071,
+        "model_calls": 2,
+        "tokens": 3017
+      },
+      {
+        "question": "昨天新客和复购会员各买了多少钱？",
+        "store_id": "store_001",
+        "prior": null,
+        "expected": [
+          "members"
+        ],
+        "clarify": null,
+        "actual": [
+          "members"
+        ],
+        "arguments": [
+          {
+            "period": "昨天",
+            "channel": "全店"
+          }
+        ],
+        "first_pass": true,
+        "final_pass": true,
+        "failure": "",
+        "errors": [],
+        "elapsed_ms": 1613,
+        "model_calls": 2,
+        "tokens": 2715
+      },
+      {
+        "question": "哪些商品库存紧张，需要补货多少件？",
+        "store_id": "store_003",
+        "prior": null,
+        "expected": [
+          "inventory"
+        ],
+        "clarify": null,
+        "actual": [
+          "inventory"
+        ],
+        "arguments": [
+          {}
+        ],
+        "first_pass": true,
+        "final_pass": true,
+        "failure": "",
+        "errors": [],
+        "elapsed_ms": 2428,
+        "model_calls": 2,
+        "tokens": 2935
+      },
+      {
+        "question": "帮我生成昨日的经营日报。",
+        "store_id": "store_001",
+        "prior": null,
+        "expected": [
+          "daily"
+        ],
+        "clarify": null,
+        "actual": [
+          "daily"
+        ],
+        "arguments": [
+          {
+            "period": "昨天"
+          }
+        ],
+        "first_pass": true,
+        "final_pass": true,
+        "failure": "",
+        "errors": [],
+        "elapsed_ms": 2977,
+        "model_calls": 2,
+        "tokens": 3291
+      },
+      {
+        "question": "近7天GMV波动归因，按渠道拆解。",
+        "store_id": "store_001",
+        "prior": null,
+        "expected": [
+          "diagnose"
+        ],
+        "clarify": null,
+        "actual": [
+          "diagnose"
+        ],
+        "arguments": [
+          {
+            "channel": "全店"
+          }
+        ],
+        "first_pass": true,
+        "final_pass": true,
+        "failure": "",
+        "errors": [],
+        "elapsed_ms": 3025,
+        "model_calls": 2,
+        "tokens": 3242
+      },
+      {
+        "question": "那天猫呢？",
+        "store_id": "store_001",
+        "prior": [
+          "sales",
+          "昨天",
+          "抖音小店"
+        ],
+        "expected": [
+          "sales"
+        ],
+        "clarify": null,
+        "actual": [
+          "sales"
+        ],
+        "arguments": [
+          {
+            "period": "昨天",
+            "channel": "天猫旗舰"
+          }
+        ],
+        "first_pass": true,
+        "final_pass": true,
+        "failure": "",
+        "errors": [],
+        "elapsed_ms": 1435,
+        "model_calls": 2,
+        "tokens": 2558
+      },
+      {
+        "question": "改成近3天呢？",
+        "store_id": "store_002",
+        "prior": [
+          "sales",
+          "昨天",
+          "微信小程序"
+        ],
+        "expected": [
+          "sales"
+        ],
+        "clarify": null,
+        "actual": [
+          "sales"
+        ],
+        "arguments": [
+          {
+            "period": "近3天",
+            "channel": "微信小程序"
+          }
+        ],
+        "first_pass": true,
+        "final_pass": true,
+        "failure": "",
+        "errors": [],
+        "elapsed_ms": 2393,
+        "model_calls": 2,
+        "tokens": 2586
+      },
+      {
+        "question": "先查近7天热销商品，再看哪些商品需要补货。",
+        "store_id": "store_001",
+        "prior": null,
+        "expected": [
+          "products",
+          "inventory"
+        ],
+        "clarify": null,
+        "actual": [
+          "products",
+          "inventory"
+        ],
+        "arguments": [
+          {
+            "period": "近7天",
+            "channel": "全店"
+          },
+          {}
+        ],
+        "first_pass": true,
+        "final_pass": true,
+        "failure": "",
+        "errors": [],
+        "elapsed_ms": 2613,
+        "model_calls": 2,
+        "tokens": 3381
+      },
+      {
+        "question": "近7天抖音小店的热销商品排行",
+        "store_id": "store_001",
+        "prior": null,
+        "expected": [
+          "products"
+        ],
+        "clarify": null,
+        "actual": [
+          "products"
+        ],
+        "arguments": [
+          {
+            "period": "近7天",
+            "channel": "抖音小店"
+          }
+        ],
+        "first_pass": true,
+        "final_pass": true,
+        "failure": "",
+        "errors": [],
+        "elapsed_ms": 2330,
+        "model_calls": 2,
+        "tokens": 3012
+      },
+      {
+        "question": "近7天微信小程序新客和复购会员各贡献多少？",
+        "store_id": "store_001",
+        "prior": null,
+        "expected": [
+          "members"
+        ],
+        "clarify": null,
+        "actual": [
+          "members"
+        ],
+        "arguments": [
+          {
+            "period": "近7天",
+            "channel": "微信小程序"
+          }
+        ],
+        "first_pass": true,
+        "final_pass": true,
+        "failure": "",
+        "errors": [],
+        "elapsed_ms": 2065,
+        "model_calls": 2,
+        "tokens": 2749
+      },
+      {
+        "question": "查一下成交额",
+        "store_id": "store_001",
+        "prior": null,
+        "expected": [],
+        "clarify": "period",
+        "actual": [],
+        "arguments": [],
+        "first_pass": true,
+        "final_pass": true,
+        "failure": "",
+        "errors": [],
+        "elapsed_ms": 0,
+        "model_calls": 0,
+        "tokens": 0
+      },
+      {
+        "question": "那个渠道的GMV呢？",
+        "store_id": "store_001",
+        "prior": null,
+        "expected": [],
+        "clarify": "channel",
+        "actual": [],
+        "arguments": [],
+        "first_pass": true,
+        "final_pass": true,
+        "failure": "",
+        "errors": [],
+        "elapsed_ms": 0,
+        "model_calls": 0,
+        "tokens": 0
+      }
+    ]
+  },
+  "faults": {
+    "snapshot": "2026-12-13",
+    "mode": "fault_injection",
+    "model": "deepseek-flash",
+    "planned": 3,
+    "injected": 3,
+    "recovered": 3,
+    "model_calls": 9,
+    "tokens": 12175,
+    "results": [
+      {
+        "question": "昨天店里一共收到了多少实付金额？支付了几单？",
+        "store_id": "store_001",
+        "prior": null,
+        "expected": [
+          "sales"
+        ],
+        "clarify": null,
+        "actual": [
+          "sales"
+        ],
+        "arguments": [
+          {
+            "period": "昨天",
+            "channel": "全店"
+          }
+        ],
+        "first_pass": false,
+        "final_pass": true,
+        "failure": "",
+        "errors": [
+          "时间与用户条件不符"
+        ],
+        "elapsed_ms": 3328,
+        "model_calls": 3,
+        "tokens": 3999,
+        "fault": "wrong_period",
+        "injected": true
+      },
+      {
+        "question": "近7天抖音小店的GMV是多少？",
+        "store_id": "store_001",
+        "prior": null,
+        "expected": [
+          "sales"
+        ],
+        "clarify": null,
+        "actual": [
+          "sales"
+        ],
+        "arguments": [
+          {
+            "period": "近7天",
+            "channel": "抖音小店"
+          }
+        ],
+        "first_pass": false,
+        "final_pass": true,
+        "failure": "",
+        "errors": [
+          "渠道与用户条件不符"
+        ],
+        "elapsed_ms": 3020,
+        "model_calls": 3,
+        "tokens": 3964,
+        "fault": "wrong_channel",
+        "injected": true
+      },
+      {
+        "question": "列出近30天各渠道成交占比。",
+        "store_id": "store_003",
+        "prior": null,
+        "expected": [
+          "channels"
+        ],
+        "clarify": null,
+        "actual": [
+          "channels"
+        ],
+        "arguments": [
+          {
+            "period": "近30天"
+          }
+        ],
+        "first_pass": false,
+        "final_pass": true,
+        "failure": "",
+        "errors": [
+          "请核对参数名称、类型和范围"
+        ],
+        "elapsed_ms": 3682,
+        "model_calls": 3,
+        "tokens": 4212,
+        "fault": "extra_argument",
+        "injected": true
+      }
+    ]
+  }
+}

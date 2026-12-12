@@ -1,4 +1,17 @@
-export type ChatMode = "generate" | "explain" | "optimize";
+export type ChatMode = "generate" | "agent";
+export interface DialogueState {
+  store_id: string;
+  topic: string | null;
+  period: string | null;
+  channel: string;
+  pending: string | null;
+}
+export interface ToolStep {
+  name: string;
+  args: { period?: string; channel?: string };
+  ok?: boolean;
+  trace?: AuditStep[];
+}
 
 export interface StoreInfo {
   store_id: string;
@@ -142,6 +155,11 @@ export interface ChatMessage {
   evidence?: Evidence;
   repair?: AuditStep;
   status?: string;
+  tools?: ToolStep[];
+  corrections?: string[];
+  choices?: string[];
+  modelCalls?: number;
+  context?: DialogueState;
 }
 
 export type AuditStep = QueryExecResult & { name: string; guard: SqlGuardResult };

@@ -11,7 +11,7 @@ interface Props {
 }
 
 const PRESETS = [
-  { label: "DeepSeek", baseUrl: "https://api.deepseek.com/v1", model: "deepseek-chat" },
+  { label: "DeepSeek", baseUrl: "https://api.deepseek.com/v1", model: "deepseek-flash" },
   { label: "通义千问 (DashScope)", baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1", model: "qwen-plus" },
   { label: "硅基流动", baseUrl: "https://api.siliconflow.cn/v1", model: "Qwen/Qwen2.5-72B-Instruct" },
   { label: "OpenAI", baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini" },
@@ -84,7 +84,7 @@ export default function LlmConfigModal({ open, settings, onSave, onClose }: Prop
               type="text"
               value={draft.model}
               onChange={(e) => setDraft({ ...draft, model: e.target.value })}
-              placeholder="deepseek-chat"
+              placeholder="deepseek-flash"
               className="w-full px-3 py-2 rounded-lg bg-background border border-border text-xs font-mono focus:outline-none focus:border-accent"
             />
           </div>
@@ -120,7 +120,7 @@ export default function LlmConfigModal({ open, settings, onSave, onClose }: Prop
               const reset: LlmSettings = {
                 apiKey: "",
                 baseUrl: "https://api.deepseek.com/v1",
-                model: "deepseek-chat",
+                model: "deepseek-flash",
                 forceDemo: true,
               };
               setDraft(reset);

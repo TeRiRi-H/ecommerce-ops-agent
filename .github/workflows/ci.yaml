@@ -26,7 +26,7 @@ jobs:
       - name: Run pytest
         env:
           PYTHONPATH: src
-        run: pytest -v tests/test_workbench.py
+        run: python -m pytest -v tests
 
   frontend-build:
     runs-on: ubuntu-latest

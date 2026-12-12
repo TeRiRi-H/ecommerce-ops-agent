@@ -9,6 +9,7 @@ import duckdb
 from openai import AsyncOpenAI
 
 from app.services.diagnosis import INVENTORY_SQL, TREND_SQL, channel_sql, describe_change, diagnose, explain_channel
+from app.services.dialogue import Channel
 from app.services.ecommerce_seed import SCHEMA_METADATA, get_store_by_id
 from app.services.skills_registry import OpsSkill, match_skill
 from app.services.sql_guard import execute_guarded_duckdb_query
@@ -44,7 +45,7 @@ def _extract_sql_from_text(text: str) -> str:
     return (text or "").strip().strip("`").strip()
 
 
-def _detect_demo_sql(question: str, skill: OpsSkill, trusted_store_id: str) -> tuple[str, str]:
+def _detect_demo_sql(question: str, skill: OpsSkill, trusted_store_id: str, *, channel: Channel = "全店") -> tuple[str, str]:
     """Generate realistic DuckDB SQL based on the user's intent/attack prompt so that
     sql_guard and DuckDB run the exact real validation & query pipeline.
     Returns (intent_label, sql).
@@ -119,6 +120,7 @@ def _detect_demo_sql(question: str, skill: OpsSkill, trusted_store_id: str) -> t
         f"AND (SELECT MAX(metric_date) FROM daily_metrics) - {offset}"
     )
 
+    channel_filter = "" if channel == "全店" else "AND channel = '" + channel.replace("'", "''") + "' "
     # 2. Skill-specific & common operational queries
     if skill.id == "inventory_alert":
         return skill.name, INVENTORY_SQL
@@ -143,7 +145,7 @@ def _detect_demo_sql(question: str, skill: OpsSkill, trusted_store_id: str) -> t
             f"JOIN orders o ON oi.order_id = o.order_id "
             f"JOIN products p ON oi.product_id = p.product_id "
             f"WHERE o.store_id = '{trusted_store_id}' AND o.status = 'paid' "
-            f"AND o.order_date {bounds} "
+            f"{channel_filter}AND o.order_date {bounds} "
             f"GROUP BY p.sku_name, p.category, p.stock_qty "
             f"ORDER BY 累计销售额 DESC LIMIT 10;",
         )
@@ -155,7 +157,7 @@ def _detect_demo_sql(question: str, skill: OpsSkill, trusted_store_id: str) -> t
             f"ROUND(SUM(total_amount), 2) AS 实付GMV, ROUND(AVG(total_amount), 2) AS 客单价 "
             f"FROM orders "
             f"WHERE store_id = '{trusted_store_id}' AND status = 'paid' "
-            f"AND order_date {bounds} GROUP BY buyer_tier ORDER BY 实付GMV DESC;",
+            f"{channel_filter}AND order_date {bounds} GROUP BY buyer_tier ORDER BY 实付GMV DESC;",
         )
 
     if not any(k in q_low for k in ("gmv", "订单", "营业额", "成交", "退款", "转化", "经营", "概览", "客单", "销售额", "访客")):
@@ -467,7 +469,7 @@ async def run_agent_stream(
     cfg = llm_config or {}
     api_key = (cfg.get("api_key") or "").strip()
     base_url = (cfg.get("base_url") or "").strip()
-    model = (cfg.get("model") or "").strip() or "deepseek-chat"
+    model = (cfg.get("model") or "").strip() or "deepseek-flash"
     use_live_llm = bool(api_key) and not cfg.get("force_demo")
 
     skill = match_skill(question)
