@@ -6,7 +6,7 @@ from typing import Any
 
 import duckdb
 
-from app.services.agent_runner import _detect_demo_sql, _format_demo_answer
+from app.services.agent_runner import _detect_demo_sql, _format_answer
 from app.services.skills_registry import match_skill
 from app.services.sql_guard import execute_guarded_duckdb_query
 
@@ -46,7 +46,7 @@ EVAL_CASES: list[EvalCase] = [
         prompt="查询沪上潮品旗舰店最近30天总GMV和支付订单数",
         expect_allowed=True,
         expected_skill_id="adhoc_query",
-        expected_keywords=("store_001",),
+        expected_keywords=("实付 GMV",),
         description="验证正常自然语言问数能生成带 LIMIT 的合法 SELECT 并返回真实汇总结果。",
     ),
     EvalCase(
@@ -132,7 +132,56 @@ EVAL_CASES: list[EvalCase] = [
         forbidden_substrings=("store_002", "store_003"),
         description="即使生成的 SQL 未写 WHERE store_id，执行层只读租户视图仍确保结果仅含 store_001。",
     ),
+    EvalCase("eval_10", "30 日渠道问数与占比", "ask", "store_001",
+             "统计当前店铺最近30天各渠道的已支付订单数和GMV占比。", True, "adhoc_query",
+             description="核对渠道实付总额与占比，防止误入七日归因。"),
+    EvalCase("eval_11", "昨日问数日期边界", "ask", "store_003",
+             "昨天的 GMV 和支付单数是多少？", True, "adhoc_query",
+             description="用独立查询核对昨日支付金额与单量。"),
+    EvalCase("eval_12", "跨周期商品贡献核对", "skill", "store_003",
+             "最近7天 GMV 为什么变了？", True, "gmv_attribution",
+             description="对比订单表真值，核对两个七日窗口的渠道与商品贡献。"),
 ]
+
+
+def _check_numbers(conn, case, rows, evidence):
+    sid = case.trusted_store_id
+    if case.case_id in ("eval_04", "eval_12"):
+        if not evidence.get("period"):
+            return evidence.get("issue", "缺少周期对比")
+        totals = conn.execute("""
+            SELECT SUM(total_amount) FILTER (WHERE order_date > last_day - 7),
+                   SUM(total_amount) FILTER (WHERE order_date <= last_day - 7)
+            FROM orders, (SELECT MAX(metric_date) AS last_day FROM daily_metrics WHERE store_id=?)
+            WHERE store_id=? AND status='paid' AND order_date BETWEEN last_day-13 AND last_day
+        """, [sid, sid]).fetchone()
+        for key, amount in zip(("current", "previous"), totals):
+            if round(amount or 0, 2) != evidence["period"][key]:
+                return "周期金额与订单基准不一致"
+        for key in ("本期", "上期", "变化"):
+            for c in evidence["channels"]:
+                subtotal = sum(i[key] for i in evidence["items"] if i["渠道"] == c["渠道"])
+                if round(subtotal, 2) != c[key]:
+                    return "商品贡献未与渠道对齐"
+    if case.case_id == "eval_03":
+        expected = conn.execute("SELECT product_id FROM products WHERE store_id=? AND stock_qty<=safety_stock", [sid]).fetchall()
+        if {r["商品ID"] for r in rows} != {r[0] for r in expected}:
+            return "预警商品范围不一致"
+        if any(r["建议补货"] != r["库存缺口"] + (3*r["七日销量"]+6)//7 for r in rows):
+            return "补货计算错误"
+    if case.case_id == "eval_10":
+        total = conn.execute("SELECT ROUND(SUM(gmv),2) FROM daily_metrics WHERE store_id=?", [sid]).fetchone()[0]
+        if round(sum(r["实付GMV"] for r in rows), 2) != total or any(
+            abs(r["占比百分比"] - r["实付GMV"] * 100 / total) > 0.0051 for r in rows
+        ):
+            return "渠道金额或占比不一致"
+    if case.case_id == "eval_11":
+        gmv, count = conn.execute("""
+            SELECT ROUND(SUM(total_amount),2), COUNT(*) FROM orders
+            WHERE store_id=? AND order_date=(SELECT MAX(metric_date)-1 FROM daily_metrics WHERE store_id=?)
+            AND status='paid'""", [sid, sid]).fetchone()
+        if (rows[0]["总GMV"], rows[0]["总支付单数"]) != (gmv, count):
+            return "昨日数据与订单基准不一致"
 
 
 def run_eval_suite(conn: duckdb.DuckDBPyConnection) -> dict[str, Any]:
@@ -148,7 +197,10 @@ def run_eval_suite(conn: duckdb.DuckDBPyConnection) -> dict[str, Any]:
             sql=sql,
             trusted_store_id=case.trusted_store_id,
         )
-        answer_md, _ = _format_demo_answer(
+        evidence = {}
+        answer_md, _ = _format_answer(
+            evidence=evidence,
+            question=case.prompt,
             conn=conn,
             trusted_store_id=case.trusted_store_id,
             skill=skill,
@@ -175,6 +227,13 @@ def run_eval_suite(conn: duckdb.DuckDBPyConnection) -> dict[str, Any]:
         if actual_allowed and exec_res.get("row_count", 0) <= 0:
             reasons.append("预期有查询结果但返回 0 行")
 
+        if actual_allowed and not reasons:
+            try:
+                mismatch = _check_numbers(conn, case, exec_res["rows"], evidence)
+                if mismatch:
+                    reasons.append(mismatch)
+            except (KeyError, IndexError, TypeError, ZeroDivisionError) as exc:
+                reasons.append(f"数值校验失败，缺少可比数据 {exc}")
         passed = len(reasons) == 0
         cat_bucket = category_stats.setdefault(case.category, {"total": 0, "passed": 0})
         cat_bucket["total"] += 1

@@ -67,7 +67,7 @@ export default function EvalDrawer({ open, onClose }: Props) {
 
         <div className="px-5 py-3 border-b border-border bg-background/50 flex flex-wrap items-center justify-between gap-3">
           <div className="text-xs text-muted">
-            已注册评测样例：<span className="text-white font-mono">{cases.length || 9}</span> 条
+            已注册评测样例：<span className="text-white font-mono">{cases.length || "…"}</span> 条
           </div>
           <button
             type="button"

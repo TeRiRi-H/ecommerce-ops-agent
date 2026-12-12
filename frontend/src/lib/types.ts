@@ -139,4 +139,28 @@ export interface ChatMessage {
   execResult?: QueryExecResult;
   chartRows?: Record<string, unknown>[];
   notice?: string;
+  evidence?: Evidence;
+  repair?: AuditStep;
+  status?: string;
+}
+
+export type AuditStep = QueryExecResult & { name: string; guard: SqlGuardResult };
+export type Day = { 日期: string; GMV: number; 支付单数: number; 退款额: number; 访客数: number };
+export type Change = { 渠道: string; 本期: number; 上期: number; 变化: number };
+export type Channel = Change & { 退款额: number; 支付单数: number };
+export type Product = Change & {
+  商品ID: string; 商品名称: string; 销量: number; 当前库存: number; 安全阈值: number;
+};
+export type Stock = Pick<Product, "商品ID" | "商品名称" | "当前库存" | "安全阈值"> & {
+  七日销量: number; 库存缺口: number; 建议补货: number; 可售天数: number | null;
+};
+export interface Evidence {
+  trace: AuditStep[];
+  issue?: string;
+  period?: {
+    start: string; end: string; previous_start: string; previous_end: string;
+    current: number; previous: number; delta: number; percent: number | null;
+  };
+  channels?: Channel[];
+  items?: Product[];
 }

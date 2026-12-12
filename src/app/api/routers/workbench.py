@@ -134,8 +134,11 @@ async def stream_workbench_chat(
     header_base = (request.headers.get("X-LLM-Base-URL") or "").strip()
     header_model = (request.headers.get("X-LLM-Model") or "").strip()
 
-    effective_key = (payload.api_key or header_key or ("" if settings.demo_mode_only else settings.openai_api_key)).strip()
-    effective_base = (payload.base_url or header_base or settings.openai_base_url).strip()
+    user_key = (payload.api_key or header_key).strip()
+    effective_key = user_key or ("" if settings.demo_mode_only else settings.openai_api_key.strip())
+    effective_base = settings.openai_base_url.strip()
+    if user_key:
+        effective_base = (payload.base_url or header_base or effective_base).strip()
     effective_model = (payload.model or header_model or settings.openai_model).strip()
 
     async def event_generator() -> AsyncIterator[str]:

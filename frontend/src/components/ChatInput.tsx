@@ -13,47 +13,22 @@ interface Props {
 
 export default function ChatInput({ onSend, disabled, streaming, onStop, storeName }: Props) {
   const [text, setText] = useState("");
-  const [mode, setMode] = useState<ChatMode>("generate");
+
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const handleSubmit = () => {
     const trimmed = text.trim();
     if (!trimmed || disabled) return;
-    onSend(trimmed, mode);
+    onSend(trimmed, "generate");
     setText("");
     if (textareaRef.current) {
       textareaRef.current.style.height = "auto";
     }
   };
 
-  const modeBtnCls = (m: ChatMode, label: string) => (
-    <button
-      key={m}
-      type="button"
-      className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
-        mode === m
-          ? "bg-accent/15 text-accent border border-accent/30"
-          : "text-muted hover:text-foreground border border-transparent"
-      }`}
-      onClick={() => setMode(m)}
-    >
-      {label}
-    </button>
-  );
-
   return (
-    <div className="border-t border-border bg-card/90 px-4 py-3">
-      <div className="flex items-center justify-between gap-2 mb-2">
-        <div className="flex gap-1">
-          {modeBtnCls("generate", "经营问数 / Skill")}
-          {modeBtnCls("explain", "SQL 口径解读")}
-          {modeBtnCls("optimize", "SQL 优化建议")}
-        </div>
-        <span className="hidden sm:inline text-[11px] text-muted">
-          当前租户上下文：<span className="text-emerald-400 font-medium">{storeName}</span>
-        </span>
-      </div>
-
+    <div className="border-t border-border bg-white px-4 py-3">
+      <div className="text-xs text-muted mb-2">{storeName}</div>
       <div className="flex gap-2 items-end">
         <textarea
           ref={textareaRef}
@@ -64,15 +39,15 @@ export default function ChatInput({ onSend, disabled, streaming, onStop, storeNa
             e.target.style.height = Math.min(e.target.scrollHeight, 160) + "px";
           }}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
+            if (!e.nativeEvent.isComposing && e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
               handleSubmit();
             }
           }}
-          placeholder="输入经营问题（如：生成今日经营日报、排查低库存商品、或测试越权查询 store_002）..."
+          placeholder="例如，近 7 天各渠道的成交占比是多少？"
           disabled={disabled && !streaming}
           rows={1}
-          className="flex-1 resize-none px-3.5 py-2.5 rounded-xl bg-background border border-border text-sm placeholder:text-zinc-500 focus:outline-none focus:border-accent disabled:opacity-50"
+          className="min-w-0 flex-1 resize-none px-3.5 py-2.5 rounded-xl bg-slate-50 border border-border text-sm placeholder:text-zinc-500 focus:outline-none focus:border-accent disabled:opacity-50"
         />
 
         {streaming ? (

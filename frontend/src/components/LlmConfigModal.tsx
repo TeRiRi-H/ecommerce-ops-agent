@@ -31,7 +31,7 @@ export default function LlmConfigModal({ open, settings, onSave, onClose }: Prop
               模型 API 配置（OpenAI 兼容接口）
             </h2>
             <p className="text-xs text-muted mt-0.5">
-              默认免 Key 演示模式已内置真实 SQL 校验与 DuckDB 执行；填入 Key 可切换为 Live LLM 推理
+              模型用于自由问数，固定经营报表走本地规则。密钥将通过服务端转发，请仅在可信的 HTTPS 或本地环境使用。
             </p>
           </div>
           <button

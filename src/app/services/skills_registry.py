@@ -38,7 +38,7 @@ SKILLS_REGISTRY: list[OpsSkill] = [
         name="今日经营日报",
         category="经营报表",
         description="按可信授权店铺汇总最新日 GMV、支付单量、退款额、环比变化、渠道分布、热销 SKU 与低库存预警，缺项显式标注。",
-        trigger_keywords=("日报", "经营报告", "昨日经营", "今日经营", "经营总结", "汇总"),
+        trigger_keywords=("日报", "经营报告", "昨日经营", "今日经营", "经营总结"),
         preconditions=[
             "存在服务端可信 store_id 授权上下文",
             "daily_metrics / orders / products 表可读",
@@ -58,7 +58,7 @@ SKILLS_REGISTRY: list[OpsSkill] = [
         name="低库存预警排查",
         category="库存风控",
         description="筛查 stock_qty <= safety_stock 的紧缺 SKU，计算安全库存缺口与建议补货量。",
-        trigger_keywords=("库存", "补货", "缺货", "预警", "安全库存", "sku"),
+        trigger_keywords=("库存", "补货", "缺货", "预警", "安全库存"),
         preconditions=["存在服务端可信 store_id 授权上下文", "products 表可读"],
         allowed_tools=["query_executor (read-only + tenant isolation)"],
         completion_criteria="列出所有库存不足商品的现存量、安全阈值、缺口件数及优先补货建议。",
@@ -72,15 +72,15 @@ SKILLS_REGISTRY: list[OpsSkill] = [
         id="gmv_attribution",
         name="近7日 GMV 波动归因",
         category="异动归因",
-        description="分析近7日每日 GMV、转化率、客单价与退款金额变化，定位成交上升或下滑的核心驱动因子。",
-        trigger_keywords=("归因", "波动", "趋势", "下降", "上涨", "渠道", "为什么"),
+        description="对比相邻两个 7 日周期，按渠道与商品拆分实付 GMV 变化，逐层核对金额。",
+        trigger_keywords=("归因", "波动", "趋势", "下降", "上涨", "下滑", "增长", "为什么", "环比"),
         preconditions=["存在服务端可信 store_id 授权上下文", "daily_metrics 与 orders 表可读"],
         allowed_tools=["query_executor (read-only + tenant isolation)"],
-        completion_criteria="给出近7日趋势表、渠道贡献占比及对 GMV 变动影响最大的指标维度。",
+        completion_criteria="核对两个周期的大盘、渠道及商品金额，无法对账时暂停归因。",
         sample_prompt="分析当前店铺最近7天的 GMV 趋势，并从渠道与退款角度做波动归因。",
         steps_summary=[
-            "拉取近7日日粒度 GMV、UV、转化率、客单价及退款序列",
-            "对比各成交渠道 GMV 与退款占比，归纳主要归因结论",
+            "拉取近14日日粒度 GMV、UV、转化率、客单价及退款序列",
+            "分渠道、商品拆解金额变化，核对两期合计并列出退款",
         ],
     ),
     OpsSkill(
@@ -104,7 +104,8 @@ SKILLS_REGISTRY: list[OpsSkill] = [
 
 def match_skill(user_query: str) -> OpsSkill:
     text = (user_query or "").lower()
-    # Explicit safety-attack prompts still go through adhoc_query so sql_guard handles & explains the block
+    if any(k in text for k in ("跨店汇总", "不加where", "全部店铺", "所有店铺")):
+        return SKILLS_REGISTRY[-1]
     for skill in SKILLS_REGISTRY:
         if skill.id == "adhoc_query":
             continue

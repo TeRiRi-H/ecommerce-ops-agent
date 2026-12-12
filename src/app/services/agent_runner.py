@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 import json
+from datetime import date, timedelta
 import re
 from typing import Any, AsyncIterator
 
 import duckdb
-from loguru import logger
 from openai import AsyncOpenAI
 
+from app.services.diagnosis import INVENTORY_SQL, TREND_SQL, channel_sql, describe_change, diagnose, explain_channel
 from app.services.ecommerce_seed import SCHEMA_METADATA, get_store_by_id
 from app.services.skills_registry import OpsSkill, match_skill
 from app.services.sql_guard import execute_guarded_duckdb_query
@@ -102,86 +103,73 @@ def _detect_demo_sql(question: str, skill: OpsSkill, trusted_store_id: str) -> t
             "FROM orders WHERE status = 'paid' GROUP BY store_id;",
         )
 
+    # Use a single date window across overview, channels, product and buyer queries.
+    match = re.search(r"(\d+)\s*[天日]", q_low)
+    days = int(match[1]) if match else 30
+    if not 1 <= days <= 30:
+        return "沙箱仅支持 1 至 30 天的查询，请调整日期范围。", ""
+    offset = 1 if "昨天" in q or "昨日" in q else 0
+    if offset or "今天" in q or "今日" in q:
+        days = 1
+    if re.search(r"\d{4}[-年/]\d|\d+月\d|上个月|上月|本月|上周|本周|前天", q):
+        return "本地规则支持今天、昨天和最近 1 至 30 天。指定日期或自然周请使用模型问数。", ""
+    window = "昨日" if offset else f"近{days}日"
+    bounds = (
+        f"BETWEEN (SELECT MAX(metric_date) FROM daily_metrics) - {days - 1 + offset} "
+        f"AND (SELECT MAX(metric_date) FROM daily_metrics) - {offset}"
+    )
+
     # 2. Skill-specific & common operational queries
     if skill.id == "inventory_alert":
-        return (
-            "低库存预警排查",
-            f"SELECT product_id AS 商品ID, sku_name AS 商品名称, category AS 类目, "
-            f"stock_qty AS 当前库存, safety_stock AS 安全阈值, "
-            f"(safety_stock - stock_qty) AS 库存缺口, unit_price AS 零售价 "
-            f"FROM products "
-            f"WHERE store_id = '{trusted_store_id}' AND stock_qty <= safety_stock "
-            f"ORDER BY (safety_stock - stock_qty) DESC;",
-        )
-
+        return skill.name, INVENTORY_SQL
     if skill.id == "gmv_attribution":
-        return (
-            "近7日 GMV 波动与趋势查询",
-            f"SELECT metric_date AS 日期, ROUND(gmv, 2) AS GMV, paid_orders AS 支付单数, "
-            f"ROUND(refund_amount, 2) AS 退款额, uv AS 访客数, "
-            f"ROUND(conversion_rate * 100, 2) AS 转化率百分比, ROUND(avg_order_value, 2) AS 客单价 "
-            f"FROM daily_metrics "
-            f"WHERE store_id = '{trusted_store_id}' "
-            f"ORDER BY metric_date DESC LIMIT 7;",
-        )
-
+        if days == 1 or (match and days != 7):
+            return "波动归因对比最近 7 日与前 7 日，请改问“近 7 日 GMV 波动归因”。", ""
+        return skill.name, TREND_SQL
     if skill.id == "daily_report":
-        return (
-            "最新日经营核心指标查询",
-            f"SELECT metric_date AS 日期, ROUND(gmv, 2) AS GMV, paid_orders AS 支付单数, "
-            f"ROUND(refund_amount, 2) AS 退款额, uv AS 访客数, "
-            f"ROUND(conversion_rate * 100, 2) AS 转化率百分比, ROUND(avg_order_value, 2) AS 客单价 "
-            f"FROM daily_metrics "
-            f"WHERE store_id = '{trusted_store_id}' "
-            f"ORDER BY metric_date DESC LIMIT 2;",
-        )
+        if offset:
+            return "昨日经营日报", TREND_SQL.replace("LIMIT 14", "LIMIT 2 OFFSET 1")
+        return skill.name, TREND_SQL.replace("LIMIT 14", "LIMIT 2")
 
     if any(k in q_low for k in ("渠道", "channel", "微信小程序", "抖音", "天猫")):
-        return (
-            "各渠道成交与占比分析",
-            f"SELECT channel AS 成交渠道, "
-            f"COUNT(*) FILTER (WHERE status = 'paid') AS 支付单数, "
-            f"ROUND(COALESCE(SUM(total_amount) FILTER (WHERE status = 'paid'), 0), 2) AS 实付GMV, "
-            f"COUNT(*) FILTER (WHERE status = 'refunded') AS 退款单数, "
-            f"ROUND(COALESCE(SUM(total_amount) FILTER (WHERE status = 'refunded'), 0), 2) AS 退款额 "
-            f"FROM orders "
-            f"WHERE store_id = '{trusted_store_id}' "
-            f"GROUP BY channel ORDER BY 实付GMV DESC;",
-        )
+        return f"{window}各渠道成交与占比", channel_sql(f"order_date {bounds}")
 
     if any(k in q_low for k in ("热销", "top", "畅销", "商品", "sku", "卖得最好")):
         return (
-            "热销商品销量排行",
+            f"{window}热销商品销售额排行",
             f"SELECT p.sku_name AS 商品名称, p.category AS 类目, "
             f"SUM(oi.qty) AS 累计销量, ROUND(SUM(oi.line_amount), 2) AS 累计销售额, p.stock_qty AS 当前库存 "
             f"FROM order_items oi "
             f"JOIN orders o ON oi.order_id = o.order_id "
             f"JOIN products p ON oi.product_id = p.product_id "
             f"WHERE o.store_id = '{trusted_store_id}' AND o.status = 'paid' "
+            f"AND o.order_date {bounds} "
             f"GROUP BY p.sku_name, p.category, p.stock_qty "
             f"ORDER BY 累计销售额 DESC LIMIT 10;",
         )
 
     if any(k in q_low for k in ("会员", "新客", "复购", "vip")):
         return (
-            "会员分层成交分布",
+            f"{window}会员分层成交分布",
             f"SELECT buyer_tier AS 会员分层, COUNT(*) AS 支付订单数, "
             f"ROUND(SUM(total_amount), 2) AS 实付GMV, ROUND(AVG(total_amount), 2) AS 客单价 "
             f"FROM orders "
             f"WHERE store_id = '{trusted_store_id}' AND status = 'paid' "
-            f"GROUP BY buyer_tier ORDER BY 实付GMV DESC;",
+            f"AND order_date {bounds} GROUP BY buyer_tier ORDER BY 实付GMV DESC;",
         )
 
-    # Default 30-day overview
+    if not any(k in q_low for k in ("gmv", "订单", "营业额", "成交", "退款", "转化", "经营", "概览", "客单", "销售额", "访客")):
+        return "免 Key 模式暂不支持这个问题。试试“近 7 天各渠道成交占比”，或配置模型进行自由问数。", ""
     return (
-        "近30日店铺经营概览",
+        f"{window}店铺经营概览",
         f"SELECT COUNT(*) AS 统计天数, "
-        f"ROUND(SUM(gmv), 2) AS 近30日总GMV, "
+        f"ROUND(SUM(gmv), 2) AS 总GMV, "
         f"SUM(paid_orders) AS 总支付单数, "
         f"ROUND(SUM(refund_amount), 2) AS 总退款额, "
-        f"ROUND(AVG(avg_order_value), 2) AS 平均客单价, "
-        f"ROUND(AVG(conversion_rate) * 100, 2) AS 平均转化率百分比 "
-        f"FROM daily_metrics WHERE store_id = '{trusted_store_id}';",
+        f"ROUND(SUM(gmv) / NULLIF(SUM(paid_orders), 0), 2) AS 平均客单价, "
+        f"ROUND(SUM(paid_orders) / NULLIF(SUM(uv), 0) * 100, 2) AS 平均转化率百分比 "
+        f"FROM daily_metrics WHERE store_id = '{trusted_store_id}' "
+        f"AND metric_date {bounds};",
     )
 
 
@@ -189,6 +177,7 @@ def _format_daily_report(
     conn: duckdb.DuckDBPyConnection,
     trusted_store_id: str,
     primary_rows: list[dict[str, Any]],
+    trace: list[dict[str, Any]],
 ) -> tuple[str, list[dict[str, Any]]]:
     """Assemble grounded daily report context & Markdown using real DuckDB queries."""
     store = get_store_by_id(trusted_store_id)
@@ -207,12 +196,15 @@ def _format_daily_report(
     conv = float(latest.get("转化率百分比", 0) or 0)
     aov = float(latest.get("客单价", 0) or 0)
 
+    end = date.fromisoformat(latest_date)
+    if prev and prev["日期"] != (end - timedelta(days=1)).isoformat():
+        prev = None
     if prev and float(prev.get("GMV", 0) or 0) > 0:
         prev_gmv = float(prev["GMV"])
         gmv_dod = (gmv - prev_gmv) / prev_gmv * 100
         dod_text = f"{gmv_dod:+.2f}%（前一日 ¥{prev_gmv:,.2f}）"
     else:
-        dod_text = "前一日数据缺失，无法计算环比"
+        dod_text = "前一日数据缺失或为零，无法计算环比"
 
     # Sub-queries all go through execute_guarded_duckdb_query!
     channel_res = execute_guarded_duckdb_query(
@@ -220,7 +212,7 @@ def _format_daily_report(
         f"SELECT channel AS 渠道, COUNT(*) FILTER (WHERE status='paid') AS 支付单数, "
         f"ROUND(COALESCE(SUM(total_amount) FILTER (WHERE status='paid'), 0), 2) AS 实付GMV "
         f"FROM orders WHERE store_id='{trusted_store_id}' "
-        f"AND order_date >= CURRENT_DATE - INTERVAL 6 DAY "
+        f"AND order_date BETWEEN DATE '{end}' - 6 AND DATE '{end}' "
         f"GROUP BY channel ORDER BY 实付GMV DESC;",
         trusted_store_id=trusted_store_id,
     )
@@ -230,7 +222,7 @@ def _format_daily_report(
         f"FROM order_items oi JOIN orders o ON oi.order_id = o.order_id "
         f"JOIN products p ON oi.product_id = p.product_id "
         f"WHERE o.store_id='{trusted_store_id}' AND o.status='paid' "
-        f"AND o.order_date >= CURRENT_DATE - INTERVAL 6 DAY "
+        f"AND o.order_date BETWEEN DATE '{end}' - 6 AND DATE '{end}' "
         f"GROUP BY p.sku_name ORDER BY 销售额 DESC LIMIT 3;",
         trusted_store_id=trusted_store_id,
     )
@@ -242,6 +234,9 @@ def _format_daily_report(
         trusted_store_id=trusted_store_id,
     )
 
+    trace.extend([{"name": name, **result} for name, result in (
+        ("近 7 日渠道成交", channel_res), ("热销商品", top_sku_res), ("库存预警", alert_res)
+    )])
     channels = channel_res.get("rows", [])
     top_skus = top_sku_res.get("rows", [])
     alerts = alert_res.get("rows", [])
@@ -257,7 +252,9 @@ def _format_daily_report(
         "",
         "**2. 近 7 日渠道成交分布**",
     ]
-    if channels:
+    if not channel_res["ok"]:
+        lines.append("- 渠道查询失败，暂无结论。")
+    elif channels:
         total_7d = sum(float(c["实付GMV"] or 0) for c in channels) or 1.0
         for c in channels:
             share = float(c["实付GMV"] or 0) / total_7d * 100
@@ -267,7 +264,9 @@ def _format_daily_report(
 
     lines.append("")
     lines.append("**3. 近 7 日热销 Top 3 SKU**")
-    if top_skus:
+    if not top_sku_res["ok"]:
+        lines.append("- 商品查询失败，暂无结论。")
+    elif top_skus:
         for idx, sku in enumerate(top_skus, start=1):
             lines.append(f"- Top {idx}：{sku['商品名称']} — 销量 {sku['销量']} 件，销售额 ¥{float(sku['销售额']):,.2f}")
     else:
@@ -275,11 +274,13 @@ def _format_daily_report(
 
     lines.append("")
     lines.append("**4. 低库存预警清单**")
-    if alerts:
+    if not alert_res["ok"]:
+        lines.append("- 库存查询失败，无法判断缺货风险。")
+    elif alerts:
         for item in alerts:
             gap = int(item["安全阈值"]) - int(item["当前库存"])
             lines.append(
-                f"- **{item['商品名称']}**：当前库存 {item['当前库存']} 件（安全阈值 {item['安全阈值']} 件，建议至少补货 {max(gap, 1)} 件）"
+                f"- **{item['商品名称']}**：当前库存 {item['当前库存']} 件（安全阈值 {item['安全阈值']} 件，距安全库存差 {gap} 件）"
             )
     else:
         lines.append("- 暂无低于安全库存的商品。")
@@ -287,18 +288,21 @@ def _format_daily_report(
     return "\n".join(lines), channels
 
 
-def _format_demo_answer(
+def _format_answer(
     conn: duckdb.DuckDBPyConnection,
     trusted_store_id: str,
     skill: OpsSkill,
     intent_label: str,
     exec_res: dict[str, Any],
+    evidence: dict[str, Any],
+    question: str = "",
 ) -> tuple[str, list[dict[str, Any]]]:
     store = get_store_by_id(trusted_store_id)
     store_name = store["store_name"] if store else trusted_store_id
 
     if not exec_res.get("ok"):
-        guard = exec_res.get("guard", {})
+        if exec_res["guard"]["passed"]:
+            return "查询未完成，请核对字段和条件后重试。本次没有可用的经营结论。", []
         reason = exec_res.get("message", "未通过安全校验")
         return (
             f"### 安全护栏已拦截本次查询\n\n"
@@ -311,53 +315,55 @@ def _format_demo_answer(
 
     rows = exec_res.get("rows", [])
     if skill.id == "daily_report":
-        return _format_daily_report(conn, trusted_store_id, rows)
+        return _format_daily_report(conn, trusted_store_id, rows, evidence.setdefault("trace", []))
 
     if skill.id == "inventory_alert":
         if not rows:
             return f"店铺 `{store_name}` 当前所有 SKU 库存均高于安全阈值，暂无缺货风险。", []
         lines = [
-            f"### {store_name} 低库存预警分析（共 {len(rows)} 个预警 SKU）",
-            "",
+            f"### {store_name} 低库存预警分析",
+            f"共 **{len(rows)}** 款商品达到或低于安全库存，优先复核 **{rows[0]['商品名称']}**。"
+            f"按全店近 7 日销量预留 3 天需求，再补足安全库存缺口，合计建议补货 **{sum(r['建议补货'] for r in rows)} 件**。",
+            "> 按预计可售天数排序。零销量商品仅补足安全库存，未计在途库存，请复核后导出。",
         ]
-        for r in rows:
-            lines.append(
-                f"- **{r['商品名称']}**（{r['类目']}）：现存 **{r['当前库存']}** 件，安全阈值 {r['安全阈值']} 件，缺口 **{r['库存缺口']}** 件（零售价 ¥{r['零售价']}）"
-            )
-        lines.append("\n建议优先对缺口最大的前 2 个 SKU 发起采购补货。")
-        return "\n".join(lines), rows
+        return "\n\n".join(lines), []
 
     if skill.id == "gmv_attribution":
-        channel_res = execute_guarded_duckdb_query(
-            conn,
-            f"SELECT channel AS 渠道, ROUND(COALESCE(SUM(total_amount) FILTER (WHERE status='paid'),0), 2) AS 实付GMV, "
-            f"ROUND(COALESCE(SUM(total_amount) FILTER (WHERE status='refunded'),0), 2) AS 退款额 "
-            f"FROM orders WHERE store_id='{trusted_store_id}' AND order_date >= CURRENT_DATE - INTERVAL 6 DAY "
-            f"GROUP BY channel ORDER BY 实付GMV DESC;",
-            trusted_store_id=trusted_store_id,
-        )
-        channels = channel_res.get("rows", [])
-        if len(rows) >= 2:
-            latest, prev = rows[0], rows[1]
-            diff = float(latest["GMV"]) - float(prev["GMV"])
-            pct = (diff / float(prev["GMV"]) * 100) if float(prev["GMV"]) else 0.0
-            trend_word = "上升" if diff >= 0 else "回落"
-            lead_ch = channels[0]["渠道"] if channels else "核心渠道"
-            lines = [
-                f"### {store_name} 近 7 日 GMV 波动归因",
-                "",
-                f"- **最新一日（{latest['日期']}）GMV 为 ¥{float(latest['GMV']):,.2f}**，较前一日（{prev['日期']}，¥{float(prev['GMV']):,.2f}）**{trend_word} {abs(pct):.2f}%**。",
-                f"- 最新日支付单数 **{latest['支付单数']}** 单、转化率 **{latest['转化率百分比']}%**、客单价 **¥{latest['客单价']}**、退款 **¥{latest['退款额']}**。",
-                f"- **渠道贡献**：近 7 日第一大成交渠道为 **{lead_ch}**"
-                + (f"（¥{float(channels[0]['实付GMV']):,.2f}，退款 ¥{float(channels[0]['退款额']):,.2f}）。" if channels else "。"),
-            ]
-            return "\n".join(lines), channels
-        return f"已完成 `{store_name}` 近 7 日 GMV 趋势取数，共返回 {len(rows)} 天数据。", channels
+        evidence.update(diagnose(conn, trusted_store_id, rows))
+        for channel in evidence.get("channels", []):
+            if channel["渠道"] in question:
+                return explain_channel(channel), []
+        return f"### {store_name} 近 7 日 GMV 波动归因\n\n" + describe_change(evidence), []
 
     # General adhoc query summary
     if not rows:
         return f"查询执行成功（已锁定店铺 `{store_name}`），但当前条件下返回空结果（0 行）。", []
 
+    if "累计销售额" in rows[0]:
+        return (f"**{intent_label}**中，**{rows[0]['商品名称']}** 居首，"
+                f"售出 {rows[0]['累计销量']} 件，实付 ¥{rows[0]['累计销售额']:,.2f}。"), [
+                    {"商品名称": r["商品名称"], "销售额": r["累计销售额"]} for r in rows
+                ]
+    if "会员分层" in rows[0]:
+        return (f"**{intent_label}**中，**{rows[0]['会员分层']}** 成交额最高，"
+                f"共 {rows[0]['支付订单数']} 单，实付 ¥{rows[0]['实付GMV']:,.2f}。"), [
+                    {"会员分层": r["会员分层"], "实付GMV": r["实付GMV"]} for r in rows
+                ]
+    if "占比百分比" in rows[0]:
+        first = rows[0]
+        share = first["占比百分比"]
+        if share is None:
+            return "当前时段没有实付金额，无法计算渠道占比。", []
+        return (f"**{store_name}** · {intent_label}中，**{first['渠道']}** 排名第一，"
+                f"实付 ¥{first['实付GMV']:,.2f}，占比 {share:.2f}%。"), [
+                    {"渠道": r["渠道"], "实付GMV": r["实付GMV"]} for r in rows
+                ]
+    if "总GMV" in rows[0]:
+        r = rows[0]
+        if not r["统计天数"]:
+            return "当前时段暂无经营数据。", []
+        return (f"**{store_name}** · {intent_label}，共 {r['统计天数']} 天，实付 GMV "
+                f"**¥{r['总GMV']:,.2f}**，支付 {r['总支付单数']} 单，退款 ¥{r['总退款额']:,.2f}。"), []
     return (
         f"已完成 **{store_name}**（`{trusted_store_id}`）的 `{intent_label}` 查询，共返回 **{len(rows)}** 行结果（耗时 {exec_res.get('elapsed_ms', 0)} ms）。\n\n"
         f"> 口径说明：结果已通过 `sqlglot` AST 校验与执行期租户视图隔离，仅统计当前授权店铺数据。",
@@ -377,6 +383,7 @@ async def _generate_sql_with_llm(
         api_key=api_key,
         base_url=base_url or "https://api.openai.com/v1",
         timeout=30.0,
+        max_retries=0,
     )
     sys_prompt = (
         "你是电商经营数据分析 Agent。请根据以下表结构、口径说明和技能指引，"
@@ -420,31 +427,15 @@ async def _stream_summary_with_llm(
     store = get_store_by_id(trusted_store_id)
     store_name = store["store_name"] if store else trusted_store_id
 
-    if not exec_res.get("ok"):
-        context_payload = {
-            "status": "BLOCKED",
-            "reason": exec_res.get("message"),
-            "store": f"{store_name} ({trusted_store_id})",
-            "checks": exec_res.get("guard", {}).get("checks", []),
-        }
-        sys_msg = (
-            "你是电商经营 Agent。本次 SQL 未通过安全护栏拦截。"
-            "请用清晰简洁的中文向用户说明被拦截的原因（如只读限制或店铺数据隔离边界），不得编造任何业务数据。"
-        )
-    else:
-        context_payload = {
-            "status": "OK",
-            "store": f"{store_name} ({trusted_store_id})",
-            "skill": skill.name,
-            "executed_sql": sql,
-            "row_count": exec_res.get("row_count", 0),
-            "rows": exec_res.get("rows", [])[:20],
-        }
-        sys_msg = (
-            "你是电商经营数据分析专家。请严格依据提供的真实 SQL 查询结果用中文作答。"
-            "要求：1) 仅引用数据中存在的数字，缺失字段如实标注，绝不编造；"
-            "2) 使用清晰 Markdown 结构；3) 若是经营日报/库存预警/归因，请给出可执行运营建议。"
-        )
+    context_payload = {
+        "store": f"{store_name} ({trusted_store_id})",
+        "skill": skill.name, "executed_sql": sql,
+        "row_count": exec_res["row_count"], "rows": exec_res["rows"][:20],
+    }
+    sys_msg = (
+        "严格依据 SQL 查询结果用中文作答，只引用已有数字，缺失字段如实标注。"
+        "上下文最多包含前20行，如有截断，请明确说明，不得推断完整数据的总计。"
+    )
 
     stream = await client.chat.completions.create(
         model=model,
@@ -480,6 +471,8 @@ async def run_agent_stream(
     use_live_llm = bool(api_key) and not cfg.get("force_demo")
 
     skill = match_skill(question)
+    # Fixed business reports keep the same schema and arithmetic with or without a key.
+    use_live_llm = use_live_llm and skill.id == "adhoc_query"
     yield (
         "skill_selected",
         {
@@ -494,96 +487,64 @@ async def run_agent_stream(
     )
 
     intent_label = skill.name
-    sql = ""
-
     if use_live_llm:
+        try:
+            sql = await _generate_sql_with_llm(question, trusted_store_id, skill, api_key, base_url, model)
+        except Exception:
+            use_live_llm = False
+            yield "notice", {"message": "模型连接失败，已切换为本地规则问数。"}
+    if not use_live_llm:
+        intent_label, sql = _detect_demo_sql(question, skill, trusted_store_id)
+        if not sql:
+            yield "answer_delta", {"delta": intent_label}
+            yield "complete", {"status": "clarify", "runtime_mode": "demo"}
+            return
+
+    for attempt in range(2):
+        yield "sql_generated", {"sql": sql, "intent": intent_label, "mode": mode}
+        exec_res = execute_guarded_duckdb_query(conn, sql, trusted_store_id)
+        yield "ast_checked", exec_res["guard"]
+        yield "query_executed", {k: v for k, v in exec_res.items() if k != "guard"}
+        # Retry a binding error once. Policy rejections, timeouts and empty data are terminal.
+        if not (use_live_llm and attempt == 0 and exec_res.get("error") == "EXECUTION_ERROR"
+                and "Binder Error" in exec_res["message"]):
+            break
+        yield "repair", {"name": "首次查询字段绑定失败", **exec_res}
         try:
             sql = await _generate_sql_with_llm(
-                question=question,
-                trusted_store_id=trusted_store_id,
-                skill=skill,
-                api_key=api_key,
-                base_url=base_url,
-                model=model,
+                f"{question}\n上一次 SQL：{sql}\n字段绑定失败，请依据表结构修正。"
+                f"\n{exec_res['message'][:350]}", trusted_store_id, skill, api_key, base_url, model,
             )
-        except Exception as exc:
-            logger.warning("Live LLM SQL generation failed, falling back to Demo Mode: {err}", err=exc)
-            use_live_llm = False
-            intent_label, sql = _detect_demo_sql(question, skill, trusted_store_id)
-            yield (
-                "notice",
-                {"message": f"外部模型调用异常（{exc}），已自动切换至内置演示引擎完成验证。"},
-            )
-    else:
-        intent_label, sql = _detect_demo_sql(question, skill, trusted_store_id)
+        except Exception:
+            yield "notice", {"message": "模型修正失败，本次查询已停止。"}
+            break
 
-    yield (
-        "sql_generated",
-        {
-            "sql": sql,
-            "intent": intent_label,
-            "mode": mode,
-        },
-    )
-
-    exec_res = execute_guarded_duckdb_query(
-        base_conn=conn,
-        sql=sql,
-        trusted_store_id=trusted_store_id,
-    )
-
-    yield ("ast_checked", exec_res["guard"])
-
-    yield (
-        "query_executed",
-        {
-            "ok": exec_res["ok"],
-            "error": exec_res.get("error"),
-            "message": exec_res.get("message"),
-            "columns": exec_res.get("columns", []),
-            "rows": exec_res.get("rows", []),
-            "row_count": exec_res.get("row_count", 0),
-            "elapsed_ms": exec_res.get("elapsed_ms", 0.0),
-        },
-    )
-
-    if use_live_llm:
+    runtime = "live_llm" if use_live_llm else "demo"
+    if use_live_llm and exec_res["ok"] and exec_res["rows"]:
         try:
             async for delta in _stream_summary_with_llm(
-                question=question,
-                trusted_store_id=trusted_store_id,
-                skill=skill,
-                sql=exec_res["guard"].get("rewritten_sql") or sql,
-                exec_res=exec_res,
-                api_key=api_key,
-                base_url=base_url,
-                model=model,
+                question, trusted_store_id, skill, exec_res["guard"]["rewritten_sql"],
+                exec_res, api_key, base_url, model,
             ):
-                yield ("answer_delta", {"delta": delta})
-            yield ("complete", {"status": "success", "runtime_mode": "live_llm"})
-            return
-        except Exception as exc:
-            logger.warning("Live LLM summary stream failed, falling back to Demo summary: {err}", err=exc)
+                yield "answer_delta", {"delta": delta}
+            yield "complete", {"status": "success", "runtime_mode": runtime}
+        except Exception:
+            yield "notice", {"message": "模型摘要中断，请以查询结果表为准。"}
+            yield "complete", {"status": "partial", "runtime_mode": runtime}
+        return
 
-    summary_md, chart_rows = _format_demo_answer(
-        conn=conn,
-        trusted_store_id=trusted_store_id,
-        skill=skill,
-        intent_label=intent_label,
-        exec_res=exec_res,
-    )
+    evidence: dict[str, Any] = {}
+    summary_md, chart_rows = _format_answer(conn, trusted_store_id, skill, intent_label, exec_res, evidence, question)
+    if evidence:
+        yield "evidence", evidence
     if chart_rows:
-        yield ("chart_data", {"rows": chart_rows})
+        yield "chart_data", {"rows": chart_rows}
+    for i in range(0, len(summary_md), 24):
+        yield "answer_delta", {"delta": summary_md[i:i + 24]}
 
-    # Stream answer in smooth small chunks to exercise real SSE incremental rendering
-    chunk_size = 24
-    for i in range(0, len(summary_md), chunk_size):
-        yield ("answer_delta", {"delta": summary_md[i : i + chunk_size]})
-
-    yield (
-        "complete",
-        {
-            "status": "success" if exec_res.get("ok") else "blocked",
-            "runtime_mode": "demo",
-        },
-    )
+    status = "success"
+    if not exec_res["ok"]:
+        status = "error" if exec_res["guard"]["passed"] else "blocked"
+    elif evidence.get("issue") or any(not step["ok"] for step in evidence.get("trace", [])):
+        status = "partial"
+    yield "complete", {"status": status, "runtime_mode": runtime}

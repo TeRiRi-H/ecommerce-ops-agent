@@ -10,7 +10,7 @@ interface Props {
 }
 
 function SqlBlock({ sql, intent }: { sql: string; intent?: string }) {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
 
   const handleCopy = async () => {
@@ -93,7 +93,7 @@ function AstGuardCard({ guard }: { guard: SqlGuardResult }) {
           onClick={() => setShowChecks(!showChecks)}
           className="text-[11px] text-muted hover:text-foreground underline-offset-2 hover:underline"
         >
-          {showChecks ? "隐藏 5 项明细" : "查看 5 项明细"}
+          {showChecks ? "隐藏" : "查看"} {guard.checks.length} 项明细
         </button>
       </div>
 
@@ -246,10 +246,10 @@ export default function MessageBubble({ message }: Props) {
 
   return (
     <div className="flex justify-start">
-      <div className="w-full max-w-[92%] space-y-2 rounded-2xl border border-border/80 bg-card/70 px-4 py-3.5">
+      <div className="w-full min-w-0 max-w-full space-y-2 rounded-2xl border border-border/80 bg-white px-4 py-3.5">
         {message.skillInfo && (
           <div className="flex flex-wrap items-center gap-2 text-[11px]">
-            <span className="px-2 py-0.5 rounded-md bg-accent/15 text-accent border border-accent/25 font-medium">
+            <span className="px-2 py-0.5 rounded-md bg-accent/15 text-blue-700 border border-accent/25 font-medium">
               Skill · {message.skillInfo.skill_name}
             </span>
             <span className="px-2 py-0.5 rounded-md bg-zinc-800 text-zinc-300 font-mono">
@@ -269,28 +269,13 @@ export default function MessageBubble({ message }: Props) {
           </div>
         )}
 
-        {message.sql && <SqlBlock sql={message.sql} intent={message.intent} />}
-
-        {message.guard && <AstGuardCard guard={message.guard} />}
-
-        {message.execResult && message.execResult.ok && message.execResult.rows.length > 0 && (
-          <ResultsTable
-            rows={message.execResult.rows}
-            elapsedMs={message.execResult.elapsed_ms}
-          />
-        )}
-
-        {message.chartRows && message.chartRows.length > 1 && (
-          <MiniBarChart rows={message.chartRows} />
-        )}
-
         {message.content && (
-          <div className="prose prose-invert prose-sm max-w-none text-sm leading-relaxed text-zinc-200 pt-1">
+          <div className="prose prose-sm max-w-none text-sm leading-relaxed text-slate-800 pt-1">
             <ReactMarkdown
               remarkPlugins={[remarkGfm]}
               components={{
                 h3: ({ children, ...props }) => (
-                  <h3 className="text-base font-semibold text-white mt-2 mb-2" {...props}>
+                  <h3 className="text-base font-semibold text-slate-900 mt-2 mb-2" {...props}>
                     {children}
                   </h3>
                 ),
@@ -300,7 +285,7 @@ export default function MessageBubble({ message }: Props) {
                   </ul>
                 ),
                 li: ({ children, ...props }) => (
-                  <li className="text-zinc-200" {...props}>
+                  <li className="text-slate-800" {...props}>
                     {children}
                   </li>
                 ),
@@ -361,7 +346,32 @@ export default function MessageBubble({ message }: Props) {
             </ReactMarkdown>
           </div>
         )}
+        {message.chartRows && message.chartRows.length > 1 && <MiniBarChart rows={message.chartRows} />}
+        {message.repair && <p className="text-amber-300 text-xs">字段绑定失败，已尝试修正一次。可展开查看两次执行记录。</p>}
+        <Audit message={message} expanded={message.skillInfo?.skill_id === "adhoc_query"} />
       </div>
     </div>
+  );
+}
+
+export function Audit({ message, expanded = false }: { message: ChatMessage; expanded?: boolean }) {
+  if (!message.guard || !message.execResult) return null;
+  const steps = [
+    ...(message.repair ? [message.repair] : []),
+    { ...message.execResult, name: message.intent, guard: message.guard },
+    ...(message.evidence?.trace ?? []),
+  ];
+  return (
+    <details open={expanded || !message.execResult.ok} className="mt-4 rounded-xl bg-card p-3 text-foreground text-xs">
+      <summary className="cursor-pointer">查看取数依据 · {steps.length} 次查询 · SQL、校验与结果</summary>
+      {steps.map((step, index) => (
+        <div key={index} className="pt-2">
+          <SqlBlock sql={step.guard.rewritten_sql || step.guard.original_sql} intent={step.name} />
+          <AstGuardCard guard={step.guard} />
+          {!step.ok && <p className="text-red-300 break-words">{step.message}</p>}
+          <ResultsTable rows={step.rows} elapsedMs={step.elapsed_ms} />
+        </div>
+      ))}
+    </details>
   );
 }

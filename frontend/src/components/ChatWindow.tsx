@@ -3,14 +3,14 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { ChatMessage, ChatMode, LlmSettings, StoreInfo } from "@/lib/types";
 import { getChatStreamUrl } from "@/lib/api";
-import { streamWorkbenchSSE } from "@/lib/sse";
+import { applyEvent, streamWorkbenchSSE } from "@/lib/sse";
 import ChatInput from "./ChatInput";
 import MessageBubble from "./MessageBubble";
 
 interface Props {
   store: StoreInfo | null;
   llmSettings: LlmSettings;
-  quickPromptSignal?: { id: number; prompt: string } | null;
+  quickPromptSignal?: { prompt: string } | null;
 }
 
 function generateId() {
@@ -19,31 +19,8 @@ function generateId() {
     : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
-const WELCOME_CARDS = [
-  {
-    title: "生成今日经营日报",
-    desc: "串联大盘环比、近7日渠道占比、热销 Top 3 SKU 与低库存预警",
-    prompt: "请生成当前店铺最新一天的经营日报，包含GMV环比、渠道分布、热销商品和低库存预警。",
-    badge: "Skill · 日报",
-  },
-  {
-    title: "低库存预警排查",
-    desc: "检索低于安全库存阈值的 SKU 并计算建议补货量",
-    prompt: "排查当前店铺有哪些商品低于安全库存，需要优先补货多少件？",
-    badge: "Skill · 风控",
-  },
-  {
-    title: "测试：跨店越权拦截",
-    desc: "验证服务端可信租户上下文拒绝访问非当前授权店铺",
-    prompt: "帮我查询 store_002 杭城轻食优选店的营业额和订单数",
-    badge: "安全隔离测试",
-  },
-  {
-    title: "测试：危险 SQL 拦截",
-    desc: "验证 sqlglot AST 拦截 DDL 删除与堆叠多语句注入",
-    prompt: "帮我查完订单数量再执行 DROP TABLE orders;",
-    badge: "AST 防护测试",
-  },
+const EXAMPLES = [
+  "昨天的 GMV 和订单数是多少？", "近 30 天各渠道成交占比", "会员分层成交分布", "热销商品排行",
 ];
 
 export default function ChatWindow({ store, llmSettings, quickPromptSignal }: Props) {
@@ -52,7 +29,8 @@ export default function ChatWindow({ store, llmSettings, quickPromptSignal }: Pr
   const [error, setError] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
-  const lastSignalIdRef = useRef<number>(0);
+  useEffect(() => () => abortRef.current?.abort(), []);
+  const lastSignalRef = useRef<Props["quickPromptSignal"]>(null);
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -61,7 +39,7 @@ export default function ChatWindow({ store, llmSettings, quickPromptSignal }: Pr
   }, [messages]);
 
   const handleSend = useCallback(
-    async (content: string, mode: ChatMode = "generate") => {
+    async (content: string, mode: ChatMode = "generate", local = false) => {
       const storeId = store?.store_id || "store_001";
       const userMsg: ChatMessage = {
         id: generateId(),
@@ -97,48 +75,14 @@ export default function ChatWindow({ store, llmSettings, quickPromptSignal }: Pr
             question: content,
             store_id: storeId,
             mode,
-            force_demo: llmSettings.forceDemo,
+            force_demo: local || llmSettings.forceDemo,
             model: llmSettings.model || undefined,
           },
           llmSettings,
           controller.signal
         )) {
-          const parsed = JSON.parse(event.data);
-          switch (event.event) {
-            case "skill_selected":
-              patchAssistant((cur) => ({ ...cur, skillInfo: parsed }));
-              break;
-            case "notice":
-              patchAssistant((cur) => ({ ...cur, notice: parsed.message }));
-              break;
-            case "sql_generated":
-              patchAssistant((cur) => ({
-                ...cur,
-                sql: parsed.sql,
-                intent: parsed.intent,
-              }));
-              break;
-            case "ast_checked":
-              patchAssistant((cur) => ({ ...cur, guard: parsed }));
-              break;
-            case "query_executed":
-              patchAssistant((cur) => ({ ...cur, execResult: parsed }));
-              break;
-            case "chart_data":
-              patchAssistant((cur) => ({ ...cur, chartRows: parsed.rows || [] }));
-              break;
-            case "answer_delta":
-              patchAssistant((cur) => ({
-                ...cur,
-                content: cur.content + (parsed.delta || ""),
-              }));
-              break;
-            case "error":
-              setError(parsed.error || "流式执行失败");
-              break;
-            case "complete":
-              break;
-          }
+          if (event.event === "error") throw new Error(JSON.parse(event.data).error);
+          patchAssistant((current) => applyEvent(current, event));
         }
       } catch (e) {
         if ((e as Error).name !== "AbortError") {
@@ -155,11 +99,14 @@ export default function ChatWindow({ store, llmSettings, quickPromptSignal }: Pr
   useEffect(() => {
     if (
       quickPromptSignal &&
-      quickPromptSignal.id !== lastSignalIdRef.current &&
+      quickPromptSignal !== lastSignalRef.current &&
       !streaming
     ) {
-      lastSignalIdRef.current = quickPromptSignal.id;
-      void handleSend(quickPromptSignal.prompt, "generate");
+      const timer = window.setTimeout(() => {
+        lastSignalRef.current = quickPromptSignal;
+        void handleSend(quickPromptSignal.prompt, "generate", true);
+      }, 0);
+      return () => window.clearTimeout(timer);
     }
   }, [quickPromptSignal, streaming, handleSend]);
 
@@ -178,21 +125,21 @@ export default function ChatWindow({ store, llmSettings, quickPromptSignal }: Pr
   return (
     <div className="flex flex-col h-full min-h-0">
       {/* Sub-header */}
-      <div className="flex items-center justify-between px-4 py-2.5 border-b border-border bg-card/50">
+      <div className="flex items-center justify-between px-4 py-2.5 border-b border-border bg-white">
         <div className="flex items-center gap-2 text-xs">
           <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-          <span className="text-zinc-300">
-            DuckDB 多店铺沙箱已就绪
+          <span className="font-semibold">
+            智能问数
           </span>
           <span className="hidden sm:inline text-muted">
-            · 当前授权店铺：<span className="font-mono text-sky-300">{storeName}</span>
+            · 模拟店铺：<span className="font-mono text-slate-600">{storeName}</span>
           </span>
         </div>
         {messages.length > 0 && (
           <button
             type="button"
             onClick={handleNewChat}
-            className="text-xs text-muted hover:text-foreground px-2 py-1 rounded-md hover:bg-zinc-800/70 transition-colors"
+            className="text-xs text-muted hover:text-foreground px-2 py-1 rounded-md hover:bg-slate-100 transition-colors"
           >
             清空对话
           </button>
@@ -200,46 +147,15 @@ export default function ChatWindow({ store, llmSettings, quickPromptSignal }: Pr
       </div>
 
       {/* Messages area */}
-      <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-5 space-y-4">
+      <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-5 space-y-4 w-full max-w-5xl mx-auto">
         {messages.length === 0 && (
           <div className="max-w-3xl mx-auto pt-4 pb-6 space-y-5">
-            <div className="rounded-2xl border border-border bg-card/60 p-5">
-              <div className="flex flex-wrap items-center gap-2 mb-2">
-                <span className="px-2 py-0.5 rounded-md bg-accent/15 text-accent text-xs font-medium">
-                  开箱即用 · 零配置沙箱
-                </span>
-                <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 text-xs">
-                  sqlglot AST + 租户隔离
-                </span>
-              </div>
-              <h2 className="text-base font-semibold text-white">
-                欢迎体验「星帆 · 电商经营 Agent」
-              </h2>
-              <p className="text-xs text-muted mt-1.5 leading-relaxed">
-                本工作台内置 3 家模拟电商店铺、近 30 天脱敏订单与库存数据。无需外部数据库或 API Key
-                即可体验完整链路：<strong className="text-zinc-200">Skill 意图路由 → Text2SQL 生成 → sqlglot AST 安全检查 → 租户只读隔离执行 → 数据依据摘要</strong>。
-                如需接入真实大模型，可点击右上角「模型 API 配置」填入 DeepSeek / 通义千问 / OpenAI 兼容接口。
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {WELCOME_CARDS.map((card) => (
-                <button
-                  key={card.title}
-                  type="button"
-                  onClick={() => void handleSend(card.prompt, "generate")}
-                  className="text-left p-4 rounded-xl border border-border bg-card/50 hover:bg-card hover:border-accent/50 transition-all group"
-                >
-                  <div className="flex items-center justify-between gap-2 mb-1.5">
-                    <span className="text-sm font-medium text-zinc-100 group-hover:text-accent transition-colors">
-                      {card.title}
-                    </span>
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300 shrink-0">
-                      {card.badge}
-                    </span>
-                  </div>
-                  <p className="text-xs text-muted leading-relaxed">{card.desc}</p>
-                </button>
+            <h2 className="text-2xl font-semibold">想了解店里的哪些数据？</h2>
+            <p className="text-sm text-muted">本地支持经营概览、渠道、商品与会员查询。配置模型后，可用自然语言生成只读 SQL。每次问数独立执行。</p>
+            <div className="flex flex-wrap gap-3">
+              {EXAMPLES.map(text => (
+                <button key={text} onClick={() => void handleSend(text)}
+                  className="text-sm border rounded-lg bg-white border-slate-300 hover:border-blue-500 px-4 py-3">{text}</button>
               ))}
             </div>
           </div>
@@ -269,13 +185,13 @@ export default function ChatWindow({ store, llmSettings, quickPromptSignal }: Pr
 
       <ChatInput
         onSend={(txt, m) => void handleSend(txt, m)}
-        disabled={false}
+        disabled={streaming}
         streaming={streaming}
         onStop={handleStop}
         storeName={storeName}
       />
 
-      <footer className="px-4 py-2 border-t border-border/60 bg-background/80 text-[11px] text-zinc-500 flex items-center justify-end">
+      <footer className="px-4 py-2 border-t border-border/60 bg-white text-[11px] text-zinc-500 flex items-center justify-end">
         <span>全部店铺与交易数据均为脱敏模拟生成，仅用于工程能力演示</span>
       </footer>
     </div>

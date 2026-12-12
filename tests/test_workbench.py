@@ -1,4 +1,8 @@
+import asyncio
 import sys
+from unittest.mock import AsyncMock
+
+import pytest
 from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
@@ -9,6 +13,8 @@ if str(SRC_DIR) not in sys.path:
 from fastapi.testclient import TestClient
 
 import server
+from app.services import agent_runner
+from app.services.diagnosis import TREND_SQL, compare_periods, diagnose, explain_channel
 from app.services.ecommerce_seed import STORES, init_ecommerce_sandbox
 from app.services.eval_suite import run_eval_suite
 from app.services.sql_guard import execute_guarded_duckdb_query, inspect_and_guard_sql
@@ -137,3 +143,115 @@ def test_fastapi_endpoints_and_sse():
         assert r_block.status_code == 200
         assert '"passed": false' in r_block.text
         assert "跨店" in r_block.text
+
+
+@pytest.fixture(scope="module")
+def sandbox():
+    with init_ecommerce_sandbox(":memory:") as conn:
+        yield conn
+
+
+def stream(conn, question, live=False):
+    async def collect():
+        config = {"api_key": "mock-only"} if live else {}
+        return [ev async for ev in agent_runner.run_agent_stream(conn, question, "store_001", llm_config=config)]
+    return asyncio.run(collect())
+
+
+def answer(events):
+    return "".join(payload["delta"] for kind, payload in events if kind == "answer_delta")
+
+
+def test_channel_breakdown_and_reconciliation(sandbox):
+    events = stream(sandbox, "近7天抖音小店的 GMV 波动主要来自订单量还是客单价？", live=True)
+    report = dict(events)["evidence"]
+    assert len(report["trace"]) == 2
+    assert all(step["guard"]["passed"] for step in report["trace"])
+    assert "抖音小店" in answer(events) and "订单量贡献" in answer(events)
+    for c in report["channels"]:
+        assert c["变化"] == round(sum(r["变化"] for r in report["items"] if r["渠道"] == c["渠道"]), 2)
+    assert dict(events)["complete"]["runtime_mode"] == "demo"
+
+
+def test_channel_math_and_zero_orders():
+    channel = {"渠道": "样例", "上期单数": 10, "支付单数": 12, "上期": 100, "本期": 144, "变化": 44}
+    text = explain_channel(channel)
+    assert "+22.00" in text and "两项影响幅度相同" in text
+    assert "无法拆分" in explain_channel({**channel, "上期单数": 0, "上期": 0, "变化": 144})
+
+
+def test_period_missing_day_zero_and_mismatch(sandbox):
+    rows = execute_guarded_duckdb_query(sandbox, TREND_SQL, "store_001")["rows"]
+    assert "issue" in compare_periods(rows[:-1])
+    assert "issue" in compare_periods(rows[:1] + rows[:-1])
+    assert compare_periods([{**r, "GMV": 0} for r in rows])["percent"] is None
+    rows[0]["GMV"] += 1
+    report = diagnose(sandbox, "store_001", rows)
+    assert "不一致" in report["issue"]
+    assert "channels" not in report
+
+
+def test_inventory_zero_sales_and_threshold(sandbox):
+    sandbox.execute("BEGIN TRANSACTION")
+    try:
+        sandbox.execute("UPDATE products SET stock_qty=safety_stock WHERE product_id='P101'")
+        sandbox.execute("DELETE FROM order_items WHERE product_id='P101'")
+        events = stream(sandbox, "低库存预警")
+        row = next(r for r in dict(events)["query_executed"]["rows"] if r["商品ID"] == "P101")
+        assert row["七日销量"] == row["建议补货"] == 0
+        assert row["可售天数"] is None
+    finally:
+        sandbox.execute("ROLLBACK")
+
+
+def test_demo_request_clarification(sandbox):
+    events = stream(sandbox, "帮我统计过去60天渠道占比")
+    assert dict(events)["complete"]["status"] == "clarify"
+    assert "sql_generated" not in dict(events)
+
+
+def test_live_sql_repair_rechecks_policy(sandbox, monkeypatch):
+    generate = AsyncMock(side_effect=["SELECT missing_field FROM orders", "SELECT * FROM orders WHERE store_id='store_002'"])
+    monkeypatch.setattr(agent_runner, "_generate_sql_with_llm", generate)
+    events = stream(sandbox, "订单数", live=True)
+    assert generate.await_count == 2 and "repair" in dict(events)
+    assert [payload["passed"] for kind, payload in events if kind == "ast_checked"] == [True, False]
+    assert dict(events)["complete"]["status"] == "blocked"
+
+
+def test_live_repair_is_bounded(sandbox, monkeypatch):
+    generate = AsyncMock(return_value="SELECT missing_field FROM orders")
+    monkeypatch.setattr(agent_runner, "_generate_sql_with_llm", generate)
+    events = stream(sandbox, "订单数", live=True)
+    assert generate.await_count == 2 and dict(events)["complete"]["status"] == "error"
+    generate.reset_mock()
+    generate.return_value = "DROP TABLE orders"
+    events = stream(sandbox, "订单数", live=True)
+    assert generate.await_count == 1 and dict(events)["complete"]["status"] == "blocked"
+
+
+def test_live_repair_success(sandbox, monkeypatch):
+    generate = AsyncMock(side_effect=["SELECT missing_field FROM orders", "SELECT COUNT(*) AS n FROM orders"])
+    monkeypatch.setattr(agent_runner, "_generate_sql_with_llm", generate)
+
+    async def summary(question, sid, skill, sql, result, *args):
+        assert result["ok"] and "LIMIT 100" in sql
+        yield str(result["rows"][0]["n"])
+
+    monkeypatch.setattr(agent_runner, "_stream_summary_with_llm", summary)
+    events = stream(sandbox, "订单数", live=True)
+    expected = sandbox.execute("SELECT COUNT(*) FROM orders WHERE store_id='store_001'").fetchone()[0]
+    assert answer(events) == str(expected)
+    assert dict(events)["complete"] == {"status": "success", "runtime_mode": "live_llm"}
+
+
+def test_yesterday_consistency_across_skills(sandbox):
+    yesterday = sandbox.execute("""
+        SELECT metric_date, gmv FROM daily_metrics WHERE store_id='store_001'
+        ORDER BY metric_date DESC LIMIT 1 OFFSET 1
+    """).fetchone()
+    daily = dict(stream(sandbox, "昨天的经营日报"))["query_executed"]["rows"]
+    assert daily[0]["日期"] == yesterday[0].isoformat()
+    for question, metric in [("昨天各渠道占比", "实付GMV"), ("昨天热销商品", "累计销售额"), ("昨天会员分层", "实付GMV")]:
+        rows = dict(stream(sandbox, question))["query_executed"]["rows"]
+        assert round(sum(r[metric] for r in rows), 2) == yesterday[1]

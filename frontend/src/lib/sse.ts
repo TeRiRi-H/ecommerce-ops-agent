@@ -1,4 +1,4 @@
-import { LlmSettings } from "./types";
+import { ChatMessage, LlmSettings } from "./types";
 
 export interface SSEEvent {
   event: string;
@@ -62,5 +62,24 @@ export async function* streamWorkbenchSSE(
         };
       }
     }
+  }
+}
+
+// Both workspace views and free-form questions consume the same execution events.
+export function applyEvent(msg: ChatMessage, event: SSEEvent): ChatMessage {
+  const data = JSON.parse(event.data);
+  switch (event.event) {
+    case "skill_selected": return { ...msg, skillInfo: data };
+    case "notice": return { ...msg, notice: data.message };
+    case "sql_generated": return { ...msg, sql: data.sql, intent: data.intent };
+    case "ast_checked": return { ...msg, guard: data };
+    case "query_executed": return { ...msg, execResult: data };
+    case "chart_data": return { ...msg, chartRows: data.rows };
+    case "repair": return { ...msg, repair: data };
+    case "evidence": return { ...msg, evidence: data };
+    case "answer_delta": return { ...msg, content: msg.content + data.delta };
+    case "complete": return { ...msg, status: data.status };
+    case "error": throw new Error(data.error || "查询未完成");
+    default: return msg;
   }
 }
