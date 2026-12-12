@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import { getChatStreamUrl } from "@/lib/api";
 import { applyEvent, streamWorkbenchSSE } from "@/lib/sse";
-import { ChatMessage, Day, Stock, StoreInfo } from "@/lib/types";
+import { ChatMessage, Day, Stock, StoreInfo, User } from "@/lib/types";
+import Restock from "./Restock";
 import { Audit } from "./MessageBubble";
 import Trend, { number, signed } from "./Trend";
 
@@ -15,7 +16,7 @@ const tasks = {
 };
 type Task = keyof typeof tasks;
 type Go = (view: Task | "ask", focus?: string) => void;
-type Props = { store: StoreInfo; view: Task | "ask" | "tools"; navigate: Go; focus: string };
+type Props = { user: User; store: StoreInfo; view: Task | "ask" | "tools"; navigate: Go; focus: string };
 
 function download(filename: string, body: string, mime: string) {
   const url = URL.createObjectURL(new Blob([body], { type: mime + ";charset=utf-8" }));
@@ -91,49 +92,7 @@ function Overview({ msg, go }: { msg: ChatMessage; go: Go }) {
   </>;
 }
 
-function Restock({ rows, id, focus }: { rows: Stock[]; id: string; focus: string }) {
-  const [draft, edit] = useState<Record<string, string>>({});
-  const [exported, mark] = useState(false);
-  const qty = (r: Stock) => draft[r.商品ID] ?? String(r.建议补货);
-  const valid = rows.every(r => /^\d{1,6}$/.test(qty(r)));
-  const selected = rows.filter(r => +qty(r) > 0);
-  const total = selected.reduce((sum, r) => sum + Number(qty(r)), 0);
-  function exportPlan() {
-    const columns = ["店铺", "商品ID", "商品名称", "当前库存", "安全阈值", "七日销量", "建议补货", "复核数量"];
-    const data = selected.map(r => [id, r.商品ID, r.商品名称, r.当前库存, r.安全阈值, r.七日销量, r.建议补货, Number(qty(r))]);
-    const csv = [columns, ...data].map(line => line.map(cell => {
-      const text = String(cell).replace(/^[=+@-]/, "'$&").replaceAll('"', '""');
-      return '"' + text + '"';
-    }).join(",")).join("\r\n");
-    download(id + "-补货草稿.csv", "\uFEFF" + csv, "text/csv");
-    mark(true);
-  }
-  return <>
-    <div className="page-title"><div><h2>补货计划</h2><p>全店共 {rows.length} 款商品达到或低于安全库存，按预计可售天数排序。</p></div></div>
-    <section className="sheet product-sheet">
-      <div className="table-head">
-        <h3>{valid ? selected.length + " 款待补 · 共 " + total + " 件" : "请输入 0 至 999999 的整数"}</h3>
-        <button className="secondary ml-auto" onClick={() => { edit({}); mark(false); }}>恢复建议</button>
-        <button className="primary" disabled={!valid || !total} onClick={exportPlan}>导出补货草稿</button>
-      </div>
-      <div className="table-wrap"><table>
-        <thead><tr>{["商品 / SKU", "现货", "安全库存", "近 7 日销量", "可售天数", "建议量", "复核数量"].map(h => <th key={h}>{h}</th>)}</tr></thead>
-        <tbody>{rows.map(r => <tr key={r.商品ID} className={r.商品ID === focus ? "focused" : ""}>
-          <td>{r.商品名称}<small>{r.商品ID}{r.商品ID === focus ? " · 来自渠道明细" : ""}</small></td>
-          <td>{r.当前库存}</td><td>{r.安全阈值}</td><td>{r.七日销量}</td>
-          <td>{r.可售天数 ?? "暂无销量"}</td><td>{r.建议补货}</td>
-          <td><input type="number" aria-label={r.商品名称 + "复核数量"} min={0} max={999999} value={qty(r)}
-            onChange={e => { edit({ ...draft, [r.商品ID]: e.target.value }); mark(false); }}/></td>
-        </tr>)}</tbody>
-      </table></div>
-      {!rows.length && <p className="p-5">库存均高于安全阈值，无需补货。</p>}
-      <p className="note">建议量 = 安全库存缺口 + 近 7 日全店日均销量 × 3 天（向上取整）。未扣除在途库存。填 0 可排除商品。</p>
-      <p role="status" className="note">{exported ? "已生成 CSV 草稿，未提交采购或修改库存。" : "本页只生成草稿。切换店铺或刷新前，请导出需要保留的调整。"}</p>
-    </section>
-  </>;
-}
-
-export default function Operations({ store, view, navigate, focus }: Props) {
+export default function Operations({ user, store, view, navigate, focus }: Props) {
   const [cache, save] = useState<Partial<Record<Task, ChatMessage>>>({});
   const [error, fail] = useState<Partial<Record<Task, string>>>({});
   const task = view === "tools" || view === "ask" ? null : view;
@@ -162,7 +121,7 @@ export default function Operations({ store, view, navigate, focus }: Props) {
       <p>取数失败 · {issue}</p><button className="primary" onClick={() => fail({ ...error, [task]: "" })}>重新取数</button>
     </> : "正在核对" + store.store_name + "的经营数据…"}</div>}
     {cache.overview && <div hidden={task !== "overview"}><Overview msg={cache.overview} go={navigate}/></div>}
-    {cache.stock && <div hidden={task !== "stock"}><Restock id={store.store_id} focus={focus} rows={cache.stock.execResult!.rows as Stock[]}/></div>}
+    {cache.stock && <div hidden={task !== "stock"}><Restock user={user} download={download} refresh={() => save({ ...cache, stock: undefined })} id={store.store_id} focus={focus} rows={cache.stock.execResult!.rows as Stock[]}/></div>}
     {task === "daily" && message && <>
       <div className="page-title"><h2>经营日报</h2>
         <button className="secondary" onClick={() => navigate("stock")}>复核补货</button>

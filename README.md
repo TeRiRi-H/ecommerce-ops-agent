@@ -9,7 +9,7 @@
 
 **一家店本周多卖了 3,517 元，增长来自哪里？哪些商品需要补货？**
 
-星帆用三家模拟店铺的订单、商品与库存做经营复盘。先看渠道增减额，进入商品明细，再把低库存商品整理成可复核的补货草稿。每一步都能展开查看 SQL、校验记录和数据行。无需 API Key 即可运行，接入支持工具调用的 OpenAI 兼容模型后，可让模型选择查询、诊断和库存工具。
+星帆用三家模拟店铺的订单、商品与库存做经营复盘。先看渠道增减额，进入商品明细，再把低库存商品整理成补货单，由运营提交、主管审批。查询可展开 SQL 和结果行，审批可回看每版数量和操作记录。无需 API Key 即可运行，接入支持工具调用的 OpenAI 兼容模型后，可让模型选择查询、诊断和库存工具。
 
 ![经营概览，按渠道拆分 GMV 变化并查看商品明细](docs/overview.png)
 
@@ -20,10 +20,37 @@
 1. 打开 **经营概览**，切换成交额、支付订单、退款金额和访客人次。实线与虚线分别是最新 7 天和前 7 天，同一位置对应相同星期。
 2. 在 **渠道贡献** 中选择抖音小店。截图中的微信小程序成交额最高，却减少了 3,859 元。抖音增加 6,248 元，天猫增加 1,128 元，三者合计正好增加 3,517 元。
 3. 点击 **追问量价变化**，比较订单量与客单价的贡献。回到概览，勾选 **仅看低库存**，点击某行的 **复核补货**。
-4. 对照全店销量、现货与安全库存调整数量。填 0 可排除一行，**导出补货草稿** 下载 CSV。切换店铺或刷新会清空草稿，不会提交采购。**经营日报** 可下载 Markdown。
+4. 对照全店销量、现货与安全库存调整数量。填 0 可排除一行，点 **保存草稿** 后刷新页面检查数量，再点 **提交审批**。本地开发环境可切换为 **演示主管** 退回或通过。**经营日报** 可下载 Markdown。
 5. 在 **智能问数** 试问“昨天的 GMV 和订单数是多少？”或“最近 30 天各渠道成交占比”。在 **数据与验证** 查看表结构、验证查询边界或运行 Eval。
 
-![按可售天数排序，复核补货量并导出 CSV](docs/stock.png)
+![主管复核重新提交的补货单，右侧可回看每一版](docs/approval.png)
+
+## 从问数到审批
+
+在智能问数中点“先查近7天热销商品，再看哪些商品需要补货。”，等待工具执行完毕后点 **打开补货计划**。库存工具只能查询，保存和审批由用户操作。也可从经营概览或日报进入同一页面。
+
+1. **运营** 把首款数量改成 36 件，备注“周末上新”，保存草稿后提交。数量和库存快照随每一版写入 SQLite，未保存的输入只留在当前页面。
+2. **主管** 填写“已有 8 件在途，请扣除后重提”，选择退回。这里的在途数来自人工备注，系统没有对接采购数据。
+3. **运营** 改成 28 件、重提。**主管** 在操作记录里对照前后两版，回到最新版通过审批。可从历史补货单中再次打开，下载已通过的 CSV。
+
+每店同时保留一张未结单。仅创建人可编辑或作废草稿与退回单。待审批时锁定数量，退回必须有原因。服务端在 SQLite 写事务中比对单号和版本，重复请求或旧版本写入返回 HTTP 409。与已通过单据的库存快照和数量完全相同也会被拒绝。保存、提交和通过前会按当前店铺重算预警商品，库存或数据日期变化时需刷新，由运营重新核对。审批结果只保存在工作台，不下采购单，也不回写库存。
+
+### 演示模式与账号模式
+
+| 运行条件 | 访问方式 |
+| --- | --- |
+| 开发环境，auto 且无账号 | 顶部可切换演示运营和演示主管，共用演示记录。仅用于本地模拟。 |
+| 生产环境，auto 且无账号 | 公开预览模拟数据与导出，不能写补货单，无演示角色切换。 |
+| WORKBENCH_MODE=accounts 或已有账号 | 必须登录。按服务端账号分配店铺和角色，演示角色请求头无效，账号单据与演示单据分开。 |
+
+安装后端依赖后，在项目根目录、与后端相同的虚拟环境和数据库路径下运行以下命令。Windows PowerShell 先执行 `$env:PYTHONPATH="src"`，macOS 或 Linux 先执行 `export PYTHONPATH=src`。两次创建时分别输入至少 12 位密码，随后刷新浏览器。创建首个账号就会关闭免登录入口。可用两个独立浏览器窗口分别登录操作。
+
+```bash
+python -m app.services.accounts ops operator store_001
+python -m app.services.accounts lead reviewer store_001 store_002
+```
+
+账号版部署请显式设置 `WORKBENCH_MODE=accounts`，为 SQLite 配置持久卷，限制跨域来源并使用 HTTPS。Docker Compose 可在命令前加 `docker compose exec backend`。密码使用独立盐值和 scrypt，服务端保存会话令牌摘要，浏览器令牌保存在当前标签页的 sessionStorage，8 小时过期或退出失效。该实现面向单机样例，未接入企业 SSO、外部采购或生产商家数据。
 
 ## 智能问数与工具调用
 
@@ -67,7 +94,7 @@ python scripts/evaluate_agent.py --live --faults --out tmp/repair.json
 | 如何解释渠道变化？ | 量的贡献等于订单量差乘两期平均客单价，余下变化归入客单价。两期中任一期无支付订单时不拆分。 | 给出会计分解，无法据此断定活动、投放或缺货导致销量变化。访客按日加总，未跨日去重。 |
 | 如何从诊断走到行动？ | 现货不高于安全库存的 SKU 进入清单。建议量等于安全库存缺口加上全店近 7 日销量乘 3/7 向上取整。 | 3 天是演示假设。没有采购在途、交货期与历史库存数据，结果需人工调整。 |
 | 模型在什么环节工作？ | 经营日报、补货、七日归因使用固定查询。自由问数可用模型生成 SQL、流式解读结果，字段绑定错误最多修正一次，修正后重新校验。 | 无 Key 时使用关键词和模板，覆盖有限的问法。经营 Agent 继承结构化条件，Text2SQL 单独执行。 |
-| 店铺隔离做到哪一步？ | 服务端检查所选店铺是否在样例列表中，sqlglot 检查单语句、只读、表范围、店铺字面量与 LIMIT，复制当前店铺的相关表到独立内存库再执行。 | 三个模拟店铺均可选，未接入用户身份鉴权。默认 5 秒阈值在 SQL 返回后检查，不会主动取消慢查询。不要直接接生产库。 |
+| 店铺隔离做到哪一步？ | 账号模式由服务端逐请求检查可用店铺，sqlglot 检查单语句、只读、表范围、店铺字面量与 LIMIT，复制当前店铺的相关表到独立内存库再执行。 | 本地演示身份可选全部模拟店铺。默认 5 秒阈值在 SQL 返回后检查，不会主动取消慢查询。不要直接接生产库。 |
 
 ## 代码导航
 
@@ -76,6 +103,7 @@ python scripts/evaluate_agent.py --live --faults --out tmp/repair.json
 | FastAPI 接口与 SSE | [workbench.py](src/app/api/routers/workbench.py) · [agent_runner.py](src/app/services/agent_runner.py) |
 | 任务路由与指标计算 | [skills_registry.py](src/app/services/skills_registry.py) · [diagnosis.py](src/app/services/diagnosis.py) |
 | 沙箱与 SQL 校验 | [ecommerce_seed.py](src/app/services/ecommerce_seed.py) · [sql_guard.py](src/app/services/sql_guard.py) |
+| 账号与补货审批 | [accounts.py](src/app/services/accounts.py) · [plans.py](src/app/api/routers/plans.py) · [Restock.tsx](frontend/src/components/Restock.tsx) · [流程测试](tests/test_plans.py) |
 | Next.js 工作台 | [Operations.tsx](frontend/src/components/Operations.tsx) · [Trend.tsx](frontend/src/components/Trend.tsx) · [事件处理](frontend/src/lib/sse.ts) |
 | 工具调用与对话状态 | [tool_agent.py](src/app/services/tool_agent.py) · [dialogue.py](src/app/services/dialogue.py) |
 | 真实模型评测 | [agent_eval.py](src/app/services/agent_eval.py) · [evaluate_agent.py](scripts/evaluate_agent.py) · [test_tool_agent.py](tests/test_tool_agent.py) |
@@ -88,12 +116,15 @@ python scripts/evaluate_agent.py --live --faults --out tmp/repair.json
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | `GET` | `/api/health` | 健康检查，返回沙箱表数量、模型状态与演示模式可用性 |
-| `GET` | `/api/stores` | 获取模拟店铺列表 |
+| `POST / DELETE` | `/api/session` | 以 name、password 登录获取 Bearer 令牌，或注销当前会话 |
+| `GET` | `/api/stores` | 获取当前身份与可用店铺 |
+| `GET` | `/api/plans/{store}` | 默认返回当前单据和历史索引，带 plan 参数可读取指定单据的各版本 |
+| `POST` | `/api/plans/{store}` | 按单号、版本与角色执行 save、submit、return、approve 或 cancel |
 | `GET` | `/api/skills` | 获取经营 Skill 注册表元数据 |
 | `GET` | `/api/schema?store_id=store_001` | 获取表结构、字段中文口径及当前店铺隔离下的样本行数 |
 | `POST` | `/api/sql/verify` | 独立验证一条 SQL 的 `sqlglot` AST 检查与执行结果 |
-| `GET` | `/api/eval/cases` | 获取全部 12 条回归评测用例 |
-| `POST` | `/api/eval/run` | 运行全量 Eval 回归测试并返回分维度通过率 |
+| `GET` | `/api/eval/cases` | 获取授权范围内的回归评测用例（共 12 条） |
+| `POST` | `/api/eval/run` | 运行授权范围内的 Eval 回归测试并返回分维度通过率 |
 | `POST` | `/api/chat/stream` | 经营对话与 Skill 执行主入口（`text/event-stream`） |
 
 ### SSE 流式事件
@@ -163,7 +194,7 @@ npm run dev
 python -m pytest -v tests
 ```
 
-工作台 Eval 包含 12 条本地规则用例，覆盖路由、金额、日期、库存、跨店与 SQL 拦截。pytest 另测数据缺日、零基数、商品对账、零销量、SSE 和模型修正分支。模型调用使用 mock，不衡量真实模型准确率。
+工作台 Eval 包含 12 条本地规则用例，覆盖路由、金额、日期、库存、跨店与 SQL 拦截。pytest 另测数据缺日、零基数、商品对账、零销量、SSE、模型修正、五轮追问、空渠道、账号权限、版本冲突和库存变更。模型调用使用 mock，不衡量真实模型准确率。
 
 ---
 
@@ -175,6 +206,8 @@ python -m pytest -v tests
 | --- | --- | --- |
 | `ENVIRONMENT` | `development` | 运行环境（`development` / `production`，生产环境自动隐藏 `/docs`） |
 | `CORS_ORIGINS` | `http://localhost:3000` | 允许跨域来源，多个用英文逗号分隔 |
+| `WORKBENCH_MODE` | `auto` | 设为 accounts 强制登录，空账号库也不回退到公开预览 |
+| `WORKBENCH_DB` | `data/workbench.sqlite3` | 独立存放账号、会话与补货单，需可写的文件路径 |
 | `DUCKDB_PATH` | `:memory:` | 默认内存沙箱毫秒级启动；如需磁盘持久化可设 `data/ecommerce_sandbox.duckdb` |
 | `DEMO_MODE_ONLY` | `false` | 设为 `true` 时忽略服务端 Key 仅开放演示模式（公网部署推荐，仍允许前端 BYOK） |
 | `OPENAI_API_KEY` | 空 | OpenAI 兼容模型密钥；留空自动走免 Key 演示模式 |

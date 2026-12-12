@@ -13,6 +13,12 @@ export interface ToolStep {
   trace?: AuditStep[];
 }
 
+export type User = {
+  mode: "demo" | "accounts" | "preview";
+  role: "operator" | "reviewer" | "viewer";
+  name: string;
+};
+
 export interface StoreInfo {
   store_id: string;
   store_name: string;
@@ -170,7 +176,7 @@ export type Product = Change & {
   商品ID: string; 商品名称: string; 销量: number; 当前库存: number; 安全阈值: number;
 };
 export type Stock = Pick<Product, "商品ID" | "商品名称" | "当前库存" | "安全阈值"> & {
-  七日销量: number; 库存缺口: number; 建议补货: number; 可售天数: number | null;
+  数据日期: string; 七日销量: number; 库存缺口: number; 建议补货: number; 可售天数: number | null;
 };
 export interface Evidence {
   trace: AuditStep[];

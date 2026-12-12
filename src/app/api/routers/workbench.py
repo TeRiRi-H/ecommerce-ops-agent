@@ -11,6 +11,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.config import get_settings
+from app.services.accounts import Identity
 from app.services.agent_runner import run_agent_stream
 from app.services.dialogue import Context
 from app.services.tool_agent import run_tools
@@ -69,10 +70,11 @@ async def workbench_health(
 
 
 @router.get("/stores")
-async def list_stores() -> dict[str, Any]:
+async def list_stores(user: Identity) -> dict[str, Any]:
     return {
-        "stores": STORES,
-        "default_store_id": STORES[0]["store_id"],
+        "stores": [s for s in STORES if s["store_id"] in user.stores],
+        "default_store_id": user.stores[0],
+        "user": {"name": user.name, "mode": user.mode, "role": user.role},
     }
 
 
@@ -83,12 +85,14 @@ async def list_skills() -> dict[str, Any]:
 
 @router.get("/schema")
 async def get_store_schema(
+    user: Identity,
     conn: Annotated[duckdb.DuckDBPyConnection, Depends(_get_duckdb)],
     store_id: str = Query(default="store_001"),
 ) -> dict[str, Any]:
     store = get_store_by_id(store_id)
     if not store:
         raise HTTPException(status_code=404, detail=f"未找到店铺: {store_id}")
+    user.check(store_id)
     tables = fetch_schema_with_counts(conn, store_id=store_id)
     return {
         "store": store,
@@ -99,11 +103,13 @@ async def get_store_schema(
 
 @router.post("/sql/verify")
 async def verify_sql(
+    user: Identity,
     payload: SqlVerifyRequest,
     conn: Annotated[duckdb.DuckDBPyConnection, Depends(_get_duckdb)],
 ) -> dict[str, Any]:
     if not get_store_by_id(payload.store_id):
         raise HTTPException(status_code=400, detail=f"无效店铺上下文: {payload.store_id}")
+    user.check(payload.store_id)
     return execute_guarded_duckdb_query(
         base_conn=conn,
         sql=payload.sql,
@@ -112,19 +118,21 @@ async def verify_sql(
 
 
 @router.get("/eval/cases")
-async def get_eval_cases() -> dict[str, Any]:
-    return {"cases": [c.to_dict() for c in EVAL_CASES]}
+async def get_eval_cases(user: Identity) -> dict[str, Any]:
+    return {"cases": [c.to_dict() for c in EVAL_CASES if c.trusted_store_id in user.stores]}
 
 
 @router.post("/eval/run")
 async def execute_eval(
+    user: Identity,
     conn: Annotated[duckdb.DuckDBPyConnection, Depends(_get_duckdb)],
 ) -> dict[str, Any]:
-    return run_eval_suite(conn)
+    return run_eval_suite(conn, user.stores)
 
 
 @router.post("/chat/stream")
 async def stream_workbench_chat(
+    user: Identity,
     payload: WorkbenchChatRequest,
     request: Request,
     conn: Annotated[duckdb.DuckDBPyConnection, Depends(_get_duckdb)],
@@ -132,6 +140,7 @@ async def stream_workbench_chat(
     if not get_store_by_id(payload.store_id):
         raise HTTPException(status_code=400, detail=f"无效授权店铺: {payload.store_id}")
 
+    user.check(payload.store_id)
     settings = get_settings()
     header_key = (request.headers.get("X-LLM-API-Key") or "").strip()
     header_base = (request.headers.get("X-LLM-Base-URL") or "").strip()

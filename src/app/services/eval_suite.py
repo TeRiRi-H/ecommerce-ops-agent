@@ -184,12 +184,14 @@ def _check_numbers(conn, case, rows, evidence):
             return "昨日数据与订单基准不一致"
 
 
-def run_eval_suite(conn: duckdb.DuckDBPyConnection) -> dict[str, Any]:
+def run_eval_suite(conn: duckdb.DuckDBPyConnection, stores: tuple[str, ...] | None = None) -> dict[str, Any]:
     t0 = time.perf_counter()
     results: list[dict[str, Any]] = []
     category_stats: dict[str, dict[str, int]] = {}
 
     for case in EVAL_CASES:
+        if stores is not None and case.trusted_store_id not in stores:
+            continue
         skill = match_skill(case.prompt)
         intent_label, sql = _detect_demo_sql(case.prompt, skill, case.trusted_store_id)
         exec_res = execute_guarded_duckdb_query(

@@ -83,3 +83,5 @@ docker-compose*.yml
 # temp/            # Temporary files
 scripts/         # Development scripts
 *.csv
+*.sqlite3*
+*.key

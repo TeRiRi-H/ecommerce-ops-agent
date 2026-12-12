@@ -174,3 +174,5 @@ temp/
 # .secrets/        # Secret files directory
 *.csv
 *.ipynb
+*.sqlite3*
+*.key

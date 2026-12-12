@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     demo_mode_only: bool = False
     duckdb_path: str = ":memory:"
     rate_limit_rpm: int = 30
+    workbench_db: str = "data/workbench.sqlite3"
+    workbench_mode: Literal["auto", "accounts"] = "auto"
 
     model_config = SettingsConfigDict(
         env_file=".env",

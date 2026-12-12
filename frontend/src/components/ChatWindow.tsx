@@ -10,6 +10,7 @@ import MessageBubble, { toolLabels } from "./MessageBubble";
 interface Props {
   store: StoreInfo | null;
   llmSettings: LlmSettings;
+  openStock: () => void;
   quickPromptSignal?: { prompt: string } | null;
 }
 
@@ -24,7 +25,7 @@ const EXAMPLES = [
   "先查近7天热销商品，再看哪些商品需要补货。", "近7天GMV波动归因",
 ];
 
-export default function ChatWindow({ store, llmSettings, quickPromptSignal }: Props) {
+export default function ChatWindow({ openStock, store, llmSettings, quickPromptSignal }: Props) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [chatMode, setChatMode] = useState<ChatMode>("agent");
   const [context, remember] = useState<DialogueState>();
@@ -204,6 +205,11 @@ export default function ChatWindow({ store, llmSettings, quickPromptSignal }: Pr
           <MessageBubble key={msg.id} message={msg} />
         ))}
 
+        {!streaming && last?.status === "success" && (last.tools?.some(t => t.name === "inventory" && t.ok)
+          || last.skillInfo?.skill_id === "inventory_alert") && <div>
+          <button className="primary" onClick={openStock}>打开补货计划</button>
+          <span className="text-xs text-muted ml-3">核对全店库存，继续处理本店单据</span>
+        </div>}
         {!streaming && choices.length > 0 && <div className="flex flex-wrap gap-2">
           {choices.map(choice => <button key={choice} onClick={() => void handleSend(choice)}
             className="bg-white text-blue-800 text-sm px-3 py-2 rounded-lg border border-blue-200 hover:border-blue-600">

@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from loguru import logger
 
 from app.config import get_settings
+from app.services.accounts import initialize
 from app.services.ecommerce_seed import init_ecommerce_sandbox
 
 
@@ -52,6 +53,7 @@ async def lifespan(
     app: FastAPI,
 ) -> AsyncIterator[AppState]:
     settings = get_settings()
+    initialize(settings.workbench_db)
 
     db_pool = None
     connection_service = None

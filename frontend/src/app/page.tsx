@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { fetchHealth, fetchSchema, fetchStores } from "@/lib/api";
-import { LlmSettings, SchemaTable, StoreInfo } from "@/lib/types";
+import { fetchHealth, fetchSchema, fetchStores, getJson } from "@/lib/api";
+import { LlmSettings, SchemaTable, StoreInfo, User } from "@/lib/types";
 import ArchitectureModal from "@/components/ArchitectureModal";
 import ChatWindow from "@/components/ChatWindow";
 import EvalDrawer from "@/components/EvalDrawer";
@@ -31,7 +31,7 @@ function Tools({ store, ask, evaluate, architecture }: {
   const other = store.store_id === "store_002" ? "store_001" : "store_002";
   return <div className="tools-pane">
     <h2>数据与验证</h2>
-    <p>本环境允许在三家模拟店铺间切换。SQL 在当前店铺的数据副本中执行，未接入商家身份认证。</p>
+    <p>SQL 在当前店铺的数据副本中执行。账号模式下仅能访问获授权的店铺，在线回归也会按权限筛选。</p>
     <div className="flex gap-3 my-5 flex-wrap">
       <button className="primary" onClick={evaluate}>运行 Eval 回归</button>
       <button onClick={architecture}>架构说明</button>
@@ -48,7 +48,37 @@ function Tools({ store, ask, evaluate, architecture }: {
   </div>;
 }
 
+function Login() {
+  const [error, fail] = useState("");
+  const [busy, setBusy] = useState(false);
+  return <main className="workspace login">
+    <form className="sheet" onSubmit={async e => {
+      e.preventDefault();
+      const fields = new FormData(e.currentTarget);
+      setBusy(true);
+      try {
+        const {token} = await getJson<{token:string}>("/api/session", Object.fromEntries(fields));
+        sessionStorage.setItem("workbenchSession", token);
+        location.reload();
+      } catch (err) {
+        fail((err as Error).message);
+        setBusy(false);
+      }
+    }}>
+      <h2>星帆 · 经营工作台</h2>
+      <p>登录后查看已授权的店铺和补货单。</p>
+      <label>账号<input name="name" autoComplete="username" required /></label>
+      <label>密码<input name="password" type="password" autoComplete="current-password" required /></label>
+      {error && <div className="loss" role="alert">{error}</div>}
+      <button className="primary" disabled={busy}>{busy ? "登录中…" : "登录"}</button>
+    </form>
+  </main>;
+}
+
 export default function Home() {
+  const [user, setUser] = useState<User>();
+  const [locked, lock] = useState(false);
+  const [sessionError, setSessionError] = useState("");
   const [stores, setStores] = useState<StoreInfo[]>([]);
   const [selected, setSelected] = useState("");
   const [view, setView] = useState<View>("overview");
@@ -62,12 +92,19 @@ export default function Home() {
   });
 
   useEffect(() => {
+    function requireLogin() { lock(true); }
+    window.addEventListener("login-required", requireLogin);
     Promise.all([fetchStores(), fetchHealth()]).then(([data, health]) => {
+      setUser(data.user);
+      if (data.user.role === "reviewer") setView("stock");
       setStores(data.stores);
       setSelected(data.default_store_id);
       if (health.server_llm_configured) setServerModel(health.default_model);
     }).catch(() => setError(true));
+    return () => window.removeEventListener("login-required", requireLogin);
   }, []);
+
+  if (locked) return <Login/>;
 
   const store = stores.find(s => s.store_id === selected);
   const navigate = (next: View, product = "") => {
@@ -108,17 +145,33 @@ export default function Home() {
           {stores.map(s => <option key={s.store_id} value={s.store_id}>{s.store_name}</option>)}
         </select>
         <span>模拟数据</span>
+        {user?.mode === "demo" ? <select className="identity" aria-label="切换演示角色" value={user.role}
+          onChange={e => {
+            const reviewer = e.target.value === "reviewer";
+            sessionStorage.setItem("demoRole", e.target.value);
+            setUser({...user, role: reviewer ? "reviewer" : "operator", name: reviewer ? "演示主管" : "演示运营"});
+            navigate("stock");
+          }}>
+          <option value="operator">演示运营</option><option value="reviewer">演示主管</option>
+        </select> : user?.mode === "accounts" ? <button className="identity" onClick={async () => {
+          try {
+            await getJson("/api/session", undefined, "DELETE");
+            sessionStorage.removeItem("workbenchSession");
+            location.reload();
+          } catch { setSessionError("退出失败，请重试"); }
+        }}>{user.name} · {user.role === "operator" ? "运营" : "主管"} / 退出</button> : null}
+        {sessionError && <small role="alert">{sessionError}</small>}
         <button onClick={() => setModal("model")}>{model ? "问数模型 · " + model : "免 Key 模式"}</button>
       </header>
       {error ? <div className="load"><p>未连接到经营数据服务</p><button className="primary" onClick={() => location.reload()}>重试</button></div>
-        : !store ? <div className="load">正在连接店铺…</div> :
-          <div key={selected}>
+        : !store || !user ? <div className="load">正在连接店铺…</div> :
+          <div key={selected + user.role}>
             {view === "tools" ? <Tools store={store} evaluate={() => setModal("eval")} architecture={() => setModal("architecture")}
               ask={text => navigate("ask", text)} />
               : view === "ask" ? <div className="ask-pane">
-                <ChatWindow store={store} llmSettings={settings} quickPromptSignal={prompt}/>
+                <ChatWindow openStock={() => navigate("stock")} store={store} llmSettings={settings} quickPromptSignal={prompt}/>
               </div> : null}
-            <Operations store={store} view={view} navigate={navigate} focus={focus} />
+            <Operations user={user} store={store} view={view} navigate={navigate} focus={focus} />
           </div>}
     </main>
     <EvalDrawer open={modal === "eval"} onClose={() => setModal("")}/>

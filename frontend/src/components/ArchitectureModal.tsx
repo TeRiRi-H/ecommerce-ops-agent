@@ -31,7 +31,7 @@ export default function ArchitectureModal({ open, onClose }: Props) {
 
         <div className="rounded-xl border border-border bg-background/70 p-4 font-mono text-xs text-sky-200 leading-relaxed overflow-x-auto">
           <div>商家自然语言 / 经营 Skill 请求</div>
-          <div className="text-zinc-500">  ↓ (服务端校验所选模拟店铺存在)</div>
+          <div className="text-zinc-500">  ↓ (服务端按身份检查店铺范围)</div>
           <div>1. Skill 意图路由（经营日报 / 库存预警 / GMV归因 / 通用问数）</div>
           <div className="text-zinc-500">  ↓</div>
           <div>2. SQL 生成层（固定经营流程使用模板，自由问数可选模型）</div>
@@ -51,7 +51,7 @@ export default function ArchitectureModal({ open, onClose }: Props) {
           <div className="p-3.5 rounded-xl border border-border bg-background/40 space-y-1">
             <h3 className="font-semibold text-white">1. 店铺查询隔离</h3>
             <p className="text-muted leading-relaxed">
-              模拟店铺可自由切换，未接入账号鉴权。
+              演示身份可切换三家模拟店铺，账号模式逐请求检查授权范围。
               静态阶段拦截跨店字面量，执行阶段按服务端 <code className="text-sky-300">store_id</code> 构造独立只读内存沙箱。
             </p>
           </div>

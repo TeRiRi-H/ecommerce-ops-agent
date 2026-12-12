@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.lifespan import lifespan
 from app.api.rate_limit import RateLimitMiddleware
+from app.api.routers.plans import router as plans_router
 from app.api.routers.workbench import router as workbench_router
 from app.config import get_settings
 
@@ -29,6 +30,7 @@ app.add_middleware(
 )
 
 # Workbench API (/api/*) - zero-dependency e-commerce sandbox & Eval endpoints
+app.include_router(router=plans_router, prefix="/api")
 app.include_router(router=workbench_router, prefix="/api")
 
 

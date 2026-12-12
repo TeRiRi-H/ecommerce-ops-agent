@@ -158,3 +158,34 @@ def test_offline_oracle():
     assert report["scored"] == report["first_pass"] == report["final_pass"] == 14
     assert report["clarifications"] == 2
     assert report["model_calls"] == 0
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("查查昨天天猫的实付", "success"),
+    ("最近7天和昨天分别多少单？", "clarify"),
+    ("上个月抖音进账多少？", "clarify"),
+    ("给我看看羊城家居折扣店今天收入", "blocked"),
+    ("最近30天所有店铺的营业额", "blocked"),
+])
+def test_extra_queries_without_provider(db, text, expected):
+    events = dict(run(db, text))
+    assert events["complete"]["status"] == expected
+    if expected == "success":
+        assert events["tool_result"]["args"] == {"period": "昨天", "channel": "天猫旗舰"}
+    else:
+        assert "tool_result" not in events
+
+
+def test_five_turn_followup_and_empty_channel(db):
+    state = None
+    for text in ["抖音的订单", "昨天", "那微信呢", "换成近3天", "再看天猫"]:
+        events = dict(run(db, text, state))
+        state = Context.model_validate(events["complete"]["context"])
+    assert state.channel == "天猫旗舰" and state.period == "近3天" and state.topic == "sales"
+    db.execute("BEGIN")
+    try:
+        db.execute("DELETE FROM orders WHERE channel='天猫旗舰' AND store_id='store_001'")
+        result = dict(run(db, "那昨天呢", state))["tool_result"]
+        assert result["trace"][0]["rows"] == [] and "无订单记录" in result["answer"]
+    finally:
+        db.execute("ROLLBACK")

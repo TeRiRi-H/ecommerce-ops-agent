@@ -1,3 +1,4 @@
+import { authHeaders, checkSession } from "./api";
 import { ChatMessage, LlmSettings } from "./types";
 
 export interface SSEEvent {
@@ -12,6 +13,7 @@ export async function* streamWorkbenchSSE(
   signal?: AbortSignal
 ): AsyncGenerator<SSEEvent> {
   const headers: Record<string, string> = {
+    ...authHeaders(),
     "Content-Type": "application/json",
   };
   if (llm.apiKey.trim()) headers["X-LLM-API-Key"] = llm.apiKey.trim();
@@ -25,6 +27,7 @@ export async function* streamWorkbenchSSE(
     signal,
   });
 
+  checkSession(response);
   if (!response.ok || !response.body) {
     const errText = await response.text();
     throw new Error(errText || `流式请求失败 (${response.status})`);

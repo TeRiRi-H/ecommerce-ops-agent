@@ -7,6 +7,7 @@ services:
     environment:
       ENVIRONMENT: ${ENVIRONMENT:-production}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+      WORKBENCH_MODE: ${WORKBENCH_MODE:-auto}
       DUCKDB_PATH: /app/data/ecommerce_sandbox.duckdb
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.deepseek.com/v1}

@@ -144,3 +144,41 @@
 .ask-pane { color-scheme: light; --muted: #526780; --border: #dce4ef; --foreground: #172740 }
 .ask-pane :is(details, .bg-zinc-950\/60) { --muted: #a6b5c9; --foreground: #f4f6fb; --border: #28364b }
 .operations details:not([open]) { background: white; border: 1px solid var(--hair); color: var(--sub) }
+
+.storebar .identity, .plan-select { margin-left: 0; border: 1px solid #d6dfed; color: var(--ink); border-radius: 7px; font-size: 13px; padding: 7px 10px; max-width: 100%; background: white }
+.storebar button.identity:before { display: none }
+.login { display: grid; place-items: center; color: var(--ink); color-scheme: light }
+.login form { width: min(90%, 390px); padding: 30px; display: grid; gap: 18px }
+.login h2 { font-size: 22px; font-weight: 700 }
+.login p, .plan-grid p, .plan-grid small, .table-head small { color: var(--sub); font-size: 13px; font-weight: 400 }
+.login input, .plan-action textarea { width: 100%; border: 1px solid #cbd7ed; padding: 10px 12px; border-radius: 7px; margin-top: 6px }
+.plan-action textarea { min-height: 74px; resize: vertical; margin: 0 }
+.plan-grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 18px; margin: 18px 0 }
+.plan-grid section { padding: 20px 22px }
+.plan-grid small { font-size: 12px }
+.plan-action, .plan-log { display: flex; flex-direction: column; gap: 12px }
+.plan-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end }
+.plan-actions:empty { display: none }
+.plan-log { overflow-y: auto; max-height: 320px; gap: 6px }
+.plan-log h3 { margin-bottom: 6px }
+.plan-log h3 small { margin-left: 10px }
+.plan-log button { text-align: left; display: grid; grid-template-columns: 1fr auto; font-size: 13px; gap: 5px; padding: 10px 14px; border-left: 3px solid #dfe7f3; border-radius: 4px }
+.plan-log time { color: var(--sub); font-size: 12px }
+.plan-log button small { grid-column: 1 / -1; overflow-wrap: anywhere }
+.plan-log button:hover, .plan-log button[aria-pressed=true] { background: #f2f6ff; color: var(--blue); border-color: var(--blue) }
+.plan-tag { font-size: 12px; font-weight: 600; border-radius: 5px; background: #edf3ff; color: var(--blue); padding: 5px 10px }
+.plan-tag.approved { background: #e3f7f1; color: var(--sea) }
+.plan-warning, .plan-tag.returned, .plan-tag.pending { background: #fff3e8; color: #9a421e }
+.plan-warning { padding: 12px 22px; overflow-wrap: anywhere }
+.plan-warning button { text-decoration: underline; margin-left: 8px }
+@media(max-width: 900px) {
+  .plan-grid { grid-template-columns: 1fr; gap: 14px }
+  .storebar span { display: none }
+  .storebar .identity, .plan-select { font-size: 12px; padding: 6px; max-width: 100% }
+  .storebar .identity { max-width: 34% }
+  .storebar > select:first-child { max-width: 42% }
+  .plan-grid section { padding: 16px }
+  .plan-log button { grid-template-columns: 1fr; gap: 2px }
+  .plan-table th:last-child { background: #f7f9fc }
+  .plan-table :is(th,td):last-child { position: sticky; right: 0; background: white; box-shadow: -1px 0 #e2e8f0 }
+}

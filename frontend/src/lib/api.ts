@@ -5,6 +5,7 @@ import {
   SchemaTable,
   SkillInfo,
   StoreInfo,
+  User,
 } from "./types";
 
 function resolveApiRoot(): string {
@@ -29,20 +30,38 @@ function apiUrl(path: string): string {
   return `${API_ROOT}${path}`;
 }
 
-async function getJson<T>(path: string): Promise<T> {
-  const res = await fetch(apiUrl(path), { cache: "no-store" });
-  if (!res.ok) {
-    const text = await res.text();
-    throw new Error(text || `请求失败 (${res.status})`);
+export function authHeaders(): Record<string,string> {
+  const token = sessionStorage.getItem("workbenchSession");
+  if (token) return { Authorization: "Bearer " + token };
+  return { "X-Demo-Role": sessionStorage.getItem("demoRole") || "operator" };
+}
+
+export function checkSession(response: Response) {
+  if (response.status === 401) {
+    sessionStorage.removeItem("workbenchSession");
+    window.dispatchEvent(new Event("login-required"));
   }
-  return (await res.json()) as T;
+}
+
+export async function getJson<T>(path: string, body?: unknown, method = body ? "POST" : "GET"): Promise<T> {
+  const res = await fetch(apiUrl(path), {
+    cache: "no-store", method, headers: { ...authHeaders(), ...(body ? { "Content-Type": "application/json" } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!res.ok) {
+    if (path !== "/api/session") checkSession(res);
+    const {detail} = await res.json().catch(() => ({}));
+    throw new Error(res.status === 429 ? "操作频繁，请稍后再试" :
+      typeof detail === "string" ? detail : "请求失败 (" + res.status + ")");
+  }
+  return res.json();
 }
 
 export async function fetchHealth(): Promise<HealthInfo> {
   return getJson<HealthInfo>("/api/health");
 }
 
-export async function fetchStores(): Promise<{ stores: StoreInfo[]; default_store_id: string }> {
+export async function fetchStores(): Promise<{ stores: StoreInfo[]; default_store_id: string; user: User }> {
   return getJson("/api/stores");
 }
 
@@ -63,15 +82,7 @@ export async function fetchEvalCases(): Promise<{ cases: EvalCaseItem[] }> {
 }
 
 export async function runEvalSuite(): Promise<EvalRunResponse> {
-  const res = await fetch(apiUrl("/api/eval/run"), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-  });
-  if (!res.ok) {
-    const text = await res.text();
-    throw new Error(text || `评测执行失败 (${res.status})`);
-  }
-  return (await res.json()) as EvalRunResponse;
+  return getJson("/api/eval/run", {});
 }
 
 export function getChatStreamUrl(): string {

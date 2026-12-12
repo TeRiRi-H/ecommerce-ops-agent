@@ -25,7 +25,7 @@ class RateLimitMiddleware:
         api_key = headers.get(
             b"x-api-key", b""
         ).decode()
-        if api_key:
+        if api_key and not scope.get("path", "").startswith("/api/"):
             return hashlib.sha256(
                 api_key.encode()
             ).hexdigest()[:16]
@@ -40,7 +40,7 @@ class RateLimitMiddleware:
         receive: Receive,
         send: Send,
     ) -> None:
-        if scope["type"] != "http":
+        if scope["type"] != "http" or scope["method"] == "OPTIONS":
             await self.app(scope, receive, send)
             return
 

@@ -78,7 +78,8 @@ SELECT p.product_id AS 商品ID, p.sku_name AS 商品名称, p.stock_qty AS 当�
        p.safety_stock AS 安全阈值, p.safety_stock - p.stock_qty AS 库存缺口,
        COALESCE(s.units, 0) AS 七日销量,
        CEIL(七日销量 * 3 / 7)::INTEGER + 库存缺口 AS 建议补货,
-       ROUND(p.stock_qty * 7 / NULLIF(七日销量, 0), 1) AS 可售天数
+       ROUND(p.stock_qty * 7 / NULLIF(七日销量, 0), 1) AS 可售天数,
+       (SELECT MAX(metric_date) FROM daily_metrics) AS 数据日期
 FROM products p LEFT JOIN (
     SELECT i.product_id, SUM(i.qty) AS units
     FROM order_items i JOIN orders o ON o.order_id=i.order_id
