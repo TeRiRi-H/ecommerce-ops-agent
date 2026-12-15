@@ -15,6 +15,8 @@ def verify_stock(conn: duckdb.DuckDBPyConnection, store_id: str, outputs: list[R
     tools = {item["name"]: item for item in outputs}
     for name, label in (("products", "热销榜"), ("inventory", "全店库存")):
         item = tools.get(name)
+        if item and any(step.get("error") == "QUERY_TIMEOUT" for step in item["trace"]):
+            return _incomplete(f"{label}查询超时")
         if not item or not item["ok"] or item.get("store_id") != store_id:
             return _incomplete(f"{label}尚未核实")
 
@@ -66,3 +68,17 @@ def _match(ranked: list[Record], stocks: list[tuple], scope: Record) -> Record:
     matched = [item["id"] for item in items if item["alert"]]
     return {**scope, "status": "matched" if matched else "empty", "items": items,
             "matched_ids": matched}
+
+
+def describe_stock(report: Record) -> str:
+    if report["status"] == "incomplete":
+        return f"**尚无法判断缺货风险**。{report['reason']}，请补齐证据后重试。"
+    scope = f"{report['channel']}（{report['start']} 至 {report['end']}）"
+    count = len(report["items"])
+    matches = report["matched_ids"]
+    if not count:
+        return f"{scope}没有已支付的热销商品记录，本次无候选款。"
+    if not matches:
+        return f"{scope}热销榜的 {count} 款商品均高于全店安全库存。"
+    return (f"{scope}热销榜中 **{len(matches)} 款**达到或低于全店安全库存，"
+            f"商品 ID 为 {'、'.join(matches)}。当前库存只能说明风险，无法证明历史销量变化的原因。")

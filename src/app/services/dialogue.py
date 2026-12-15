@@ -24,6 +24,7 @@ class Context(BaseModel):
     period: str | None = Field(default=None, pattern=PERIOD_RE)
     channel: Channel = "全店"
     pending: Literal["period", "channel", "topic"] | None = None
+    stock_review: bool = False
 
 
 QUESTIONS = {
@@ -52,6 +53,8 @@ def resolve(question: str, store_id: str, previous: Context | None) -> tuple[Con
             topics.append("members")
         elif any(k in text for k in ("成交", "gmv", "营业额", "销售额", "订单", "退款", "客单价", "收入", "卖了", "实付", "支付", "几单", "销售情况")):
             topics.append("sales")
+        if "diagnose" in topics and any(k in text for k in ("热销", "畅销", "商品排行")):
+            topics.append("products")
         if any(k in text for k in ("库存", "补货", "预警", "缺货")):
             topics.append("inventory")
 
@@ -69,7 +72,10 @@ def resolve(question: str, store_id: str, previous: Context | None) -> tuple[Con
     if not topics and previous.topic and follow and (names or periods or "全店" in text or previous.pending):
         topics = [previous.topic]
     topic = topics[0] if topics else None
+    if topic == "products" and follow and previous.stock_review and "inventory" not in topics:
+        topics.append("inventory")
     state = Context(store_id=store_id, topic=topic)
+    state.stock_review = "products" in topics and "inventory" in topics
     if len(names) == 1:
         state.channel = names[0]
     elif follow and "全店" not in text and "所有渠道" not in text:

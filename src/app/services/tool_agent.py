@@ -13,12 +13,12 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from app.services.agent_runner import _detect_demo_sql, _format_answer
 from app.services.dialogue import Channel, Context, LABELS, PERIOD_RE, clarify, resolve
 from app.services.harness.gateway import Gateway, Halt, MAX_ROUNDS, MAX_TOOLS
+from app.services.planning.coverage import describe_stock, verify_stock
 from app.services.runtime.pi import proposals
 from app.services.skills_registry import get_skill_by_id
 from app.services.sql_guard import execute_guarded_duckdb_query
 
 Record = dict[str, Any]
-
 
 
 class Empty(BaseModel):
@@ -241,8 +241,27 @@ async def _live_steps(conn, question, state, cfg, gate) -> AsyncIterator[tuple[s
             yield event
 
 
-async def run_tools(conn, question: str, sid: str, previous: Context | None, cfg: Record,
-                    gate: Gateway | None = None):
+def _conclusion(conn: duckdb.DuckDBPyConnection, state: Context, topics: list[str],
+                outputs: list[Record], summary: Record) -> tuple[str, str]:
+    answers = []
+    missing = set(topics) - {item["name"] for item in outputs}
+    gap = "缺少" + "、".join(LABELS[name] for name in sorted(missing)) if missing else ""
+    if state.stock_review:
+        report = verify_stock(conn, state.store_id, outputs)
+        summary["stock_review"] = report
+        answers.append(describe_stock(report))
+        if report["status"] == "incomplete":
+            gap = report["reason"]
+    for item in outputs:
+        if state.stock_review and item["name"] in ("products", "inventory"):
+            # 不把其他渠道和非榜单商品的补货量混入本次结论。
+            continue
+        answers.append(item["answer"])
+    return "\n\n".join(answers) or "未获得可核对的经营数据。", gap
+
+
+async def run_tools(conn: duckdb.DuckDBPyConnection, question: str, sid: str, previous: Context | None,
+                    cfg: Record, gate: Gateway | None = None) -> AsyncIterator[tuple[str, Record]]:
     """Common SSE contract for interactive use and replay. Never fall back to rules in a live score."""
     state, topics = resolve(question, sid, previous)
     live = bool(cfg.get("api_key")) and not cfg.get("force_demo")
@@ -298,6 +317,11 @@ async def run_tools(conn, question: str, sid: str, previous: Context | None, cfg
     except Exception:
         # 外部 SDK、子进程和工具可能携带凭据，只向 SSE 发送固定分类。
         reason = "Pi 运行时或模型服务不可用" if mode == "pi" else "调查中断，无法继续查询"
+    if not gate.authorize():
+        yield "complete", {**summary, "status": "blocked", "stop_reason": "权限已撤销或请求已取消"}
+        return
+    text, gap = _conclusion(conn, state, topics, outputs, summary)
+    reason = reason or gap
     if reason:
         status = "partial" if outputs else "error"
         yield "notice", {"message": reason}
@@ -306,13 +330,12 @@ async def run_tools(conn, question: str, sid: str, previous: Context | None, cfg
         status = "error"
     elif any(not result["ok"] for result in outputs):
         status = "partial"
-    text = "\n\n".join(r["answer"] for r in outputs) or "未获得可核对的经营数据。"
     for offset in range(0, len(text), 48):
         yield "answer_delta", {"delta": text[offset:offset + 48]}
     final = {**summary, "status": status, "tools": [r["name"] for r in outputs],
              "stop_reason": reason or ("已完成" if status == "success" else "缺少有效查询结果")}
     if status == "success":
-        first = outputs[0]
+        first = next((r for r in outputs if r["name"] == state.topic), outputs[0])
         state.topic = first["name"]
         state.period = first["args"].get("period", "近7天")
         state.channel = first["args"].get("channel", "全店")

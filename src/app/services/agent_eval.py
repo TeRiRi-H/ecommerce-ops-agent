@@ -103,6 +103,18 @@ def check(conn, case, output):
     return False
 
 
+def _check_intersection(conn, case, results, complete):
+    # 生产榜单已由 check 单独核对，这里用独立的全量预警集合重算交集。
+    ranked = next(r for r in results if r["name"] == "products")["trace"][0]["rows"]
+    alerts = {r[0] for r in conn.execute("""
+        SELECT product_id FROM products WHERE store_id=? AND stock_qty<=safety_stock
+    """, [case.sid]).fetchall()}
+    expected = [r["商品ID"] for r in ranked if r["商品ID"] in alerts]
+    review = complete.get("stock_review", {})
+    return (review.get("matched_ids") == expected and review.get("store_id") == case.sid
+            and review.get("status") == ("matched" if expected else "empty"))
+
+
 async def evaluate_case(conn, case, cfg):
     prior = None
     if case.prior:
@@ -127,6 +139,8 @@ async def evaluate_case(conn, case, cfg):
             failure = "routing"
         elif not all(check(conn, case, result) for result in results):
             failure = "numbers"
+        elif {"inventory", "products"} <= set(names) and not _check_intersection(conn, case, results, complete):
+            failure = "intersection"
         ok = not failure
     return {
         "question": case.question, "store_id": case.sid, "prior": case.prior,

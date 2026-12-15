@@ -70,10 +70,21 @@ def test_observe_then_continue(db, provider):
     events = asyncio.run(collect(db, cfg))
     assert dict(events)["complete"]["runtime_mode"] == "pi"
     assert dict(events)["complete"]["status"] == "success"
+    assert dict(events)["complete"]["stock_review"]["status"] in ("matched", "empty")
     assert [r["name"] for k, r in events if k == "tool_result"] == ["products", "inventory"]
     assert len(requests) == 3
     assert any(m["role"] == "tool" and "商品ID" in str(m) for m in requests[1]["messages"])
     assert "private-123" not in str(events) and "fixture-only" not in str(events)
+
+
+@sdk
+def test_omitted_inventory_is_partial(db, provider):
+    cfg, _, replies = provider
+    replies.append(PRODUCTS)
+    final = dict(asyncio.run(collect(db, cfg)))["complete"]
+    assert final["status"] == "partial"
+    assert final["stock_review"]["status"] == "incomplete"
+    assert "库存" in final["stop_reason"]
 
 
 @sdk
@@ -134,3 +145,22 @@ def test_pi_disabled_does_not_fall_back(monkeypatch):
         assert client.post("/api/chat/stream", json={**body, "engine": "other"}).status_code == 422
         monkeypatch.setattr(get_settings(), "environment", "production")
         assert client.post("/api/chat/stream", json=body).status_code == 403
+
+
+@sdk
+def test_pi_sse_uses_server_binding(monkeypatch, provider):
+    cfg, requests, replies = provider
+    settings = get_settings()
+    monkeypatch.setattr(settings, "pi_enabled", True)
+    monkeypatch.setattr(settings, "demo_mode_only", False)
+    for name in ("base_url", "api_key", "model"):
+        monkeypatch.setattr(settings, "openai_" + name, cfg[name])
+    replies.extend([PRODUCTS, ("inventory", {})])
+    with TestClient(server.app) as client:
+        response = client.post("/api/chat/stream", headers={"X-LLM-Base-URL": "http://127.0.0.1:1"},
+                               json={"mode": "agent", "engine": "pi", "question": QUESTION})
+    assert len(requests) == 3 and response.text.count("event: complete") == 1
+    final = json.loads(response.text.split("event: complete\ndata: ")[1])
+    assert final["status"] == "success" and final["runtime_mode"] == "pi"
+    assert final["stock_review"]["channel"] == "抖音小店"
+    assert "fixture-only" not in response.text and "private-123" not in response.text

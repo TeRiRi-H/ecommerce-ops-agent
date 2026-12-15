@@ -44,7 +44,8 @@ export default function ChatInput({ onSend, disabled, streaming, onStop, storeNa
               handleSubmit();
             }
           }}
-          placeholder="例如，近 7 天各渠道的成交占比是多少？"
+          aria-label="经营问题"
+          placeholder="问问销售、商品或库存…"
           disabled={disabled && !streaming}
           rows={1}
           className="min-w-0 flex-1 resize-none px-3.5 py-2.5 rounded-xl bg-slate-50 border border-border text-sm placeholder:text-zinc-500 focus:outline-none focus:border-accent disabled:opacity-50"

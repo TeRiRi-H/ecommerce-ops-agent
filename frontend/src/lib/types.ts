@@ -1,5 +1,6 @@
 export type ChatMode = "generate" | "agent";
 export interface DialogueState {
+  stock_review?: boolean;
   store_id: string;
   topic: string | null;
   period: string | null;
@@ -140,7 +141,20 @@ export interface EvalRunResponse {
   results: EvalResultItem[];
 }
 
+export type StockReview = { status: "incomplete"; reason: string } | {
+  status: "matched" | "empty";
+  channel: string;
+  start: string;
+  end: string;
+  as_of: string;
+  matched_ids: string[];
+  items: { id: string; name: string; sales: number; stock: number; threshold: number; alert: boolean }[];
+};
+
 export interface ChatMessage {
+  stockReview?: StockReview;
+  runId?: string;
+  stopReason?: string;
   id: string;
   role: "user" | "assistant";
   content: string;

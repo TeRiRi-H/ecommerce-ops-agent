@@ -5,6 +5,7 @@ import { ChatMessage, ChatMode, DialogueState, LlmSettings, StoreInfo } from "@/
 import { getChatStreamUrl } from "@/lib/api";
 import { applyEvent, streamWorkbenchSSE } from "@/lib/sse";
 import Investigation from "@/features/workbench/Investigation";
+import TaskSummary from "@/features/workbench/TaskSummary";
 import ChatInput from "./ChatInput";
 import MessageBubble, { toolLabels } from "./MessageBubble";
 
@@ -44,7 +45,13 @@ export default function ChatWindow({ openStock, store, llmSettings, quickPromptS
 
   useEffect(() => {
     if (scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+      const review = messages.at(-1)?.stockReview;
+      const latest = scrollRef.current.querySelector("[data-current-answer]");
+      if (review && latest) {
+        latest.scrollIntoView({ block: "start" });
+      } else {
+        scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+      }
     }
   }, [messages]);
 
@@ -202,10 +209,14 @@ export default function ChatWindow({ openStock, store, llmSettings, quickPromptS
         )}
 
         {messages.map((msg) => (
-          <MessageBubble key={msg.id} message={msg} />
+          <div key={msg.id} className="space-y-2 scroll-mt-3" data-current-answer={msg === last || undefined}>
+            <MessageBubble message={msg} />
+            {msg.role === "assistant" && <TaskSummary message={msg} />}
+          </div>
         ))}
 
-        {!streaming && last?.status === "success" && (last.tools?.some(t => t.name === "inventory" && t.ok)
+        {!streaming && last?.status === "success" && last.stockReview?.status !== "empty"
+          && (last.tools?.some(t => t.name === "inventory" && t.ok)
           || last.skillInfo?.skill_id === "inventory_alert") && <div>
           <button className="primary" onClick={openStock}>打开补货计划</button>
           <span className="text-xs text-muted ml-3">核对全店库存，继续处理本店单据</span>

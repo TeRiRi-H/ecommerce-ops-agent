@@ -1,3 +1,4 @@
+import asyncio
 from datetime import timedelta
 
 import pytest
@@ -6,6 +7,7 @@ from app.services.agent_eval import Case, SNAPSHOT, check
 from app.services.diagnosis import compare_periods, reconcile
 from app.services.ecommerce_seed import init_ecommerce_sandbox
 from app.services.tool_agent import execute_tool
+from app.services import tool_agent
 
 
 @pytest.fixture(scope="module")
@@ -65,3 +67,56 @@ def test_period_and_reconciliation():
     assert "不一致" in reconcile(period, wrong, wrong)
     rows[5]["日期"] = rows[4]["日期"]
     assert "缺日" in compare_periods(rows)["issue"]
+
+
+def test_increase_corrects_decline_and_missing_day_blocks_review(db):
+    async def ask():
+        return [item async for item in tool_agent.run_tools(
+            db, "近7天 GMV 为什么下降？", "store_001", None, {}
+        )]
+
+    db.execute("BEGIN TRANSACTION")
+    try:
+        db.execute("UPDATE daily_metrics SET gmv=CASE WHEN metric_date=? THEN 110 ELSE 0 END", [SNAPSHOT])
+        events = asyncio.run(ask())
+        text = "".join(d["delta"] for e, d in events if e == "answer_delta")
+        assert "增长" in text and "+110.00" in text
+        db.execute("DELETE FROM daily_metrics WHERE metric_date=?", [SNAPSHOT - timedelta(days=2)])
+        assert dict(asyncio.run(ask()))["complete"]["status"] == "partial"
+        assert "缺日" in dict(investigate(db))["complete"]["stop_reason"]
+    finally:
+        db.execute("ROLLBACK")
+
+
+def investigate(db):
+    async def collect():
+        events = tool_agent.run_tools(db, "近7天抖音热销商品中哪些需要补货", "store_001", None, {})
+        return [item async for item in events]
+    return asyncio.run(collect())
+
+
+def test_compound_result(db):
+    events = investigate(db)
+    result = dict(events)["complete"]
+    assert result["status"] == "success" and result["runtime_mode"] == "demo"
+    assert result["stock_review"]["matched_ids"] == ["X103"]
+    assert result["stock_review"]["channel"] == "抖音小店"
+    assert result["context"]["topic"] == "products"
+    text = "".join(d["delta"] for e, d in events if e == "answer_delta")
+    assert "X103" in text and "合计建议" not in text
+
+
+def test_inventory_timeout_is_not_empty(db, monkeypatch):
+    execute = tool_agent.execute_tool
+
+    def timeout(conn, sid, name, args):
+        if name == "inventory":
+            return {"name": name, "store_id": sid, "args": args, "ok": False, "answer": "超时",
+                    "trace": [{"error": "QUERY_TIMEOUT", "rows": []}]}
+        return execute(conn, sid, name, args)
+
+    monkeypatch.setattr(tool_agent, "execute_tool", timeout)
+    result = dict(investigate(db))["complete"]
+    assert result["status"] == "partial"
+    assert result["stock_review"]["status"] == "incomplete"
+    assert "超时" in result["stop_reason"]

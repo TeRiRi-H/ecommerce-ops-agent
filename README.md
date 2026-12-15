@@ -1,5 +1,7 @@
 # 星帆 · 电商经营 Agent & Text2SQL 工作台
 
+**v1.0 智能工作台**　选择渠道，点击“开始调查”，按近 7 天实付销售额找出热销前十，逐款核对全店库存。结果区分预警、已核实无命中和证据不足。默认支持免 Key 的本地规则，可选 Pi 工具循环。查看 [v1.0 运行与验证](docs/v1.0.md) 和 [SDD 任务清单](.sdd/xingfan-agent/tasks.md)。
+
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.116%2B-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![Next.js](https://img.shields.io/badge/Next.js-16.2-000000?logo=nextdotjs&logoColor=white)](https://nextjs.org/)
@@ -21,13 +23,13 @@
 2. 在 **渠道贡献** 中选择抖音小店。截图中的微信小程序成交额最高，却减少了 3,859 元。抖音增加 6,248 元，天猫增加 1,128 元，三者合计正好增加 3,517 元。
 3. 点击 **追问量价变化**，比较订单量与客单价的贡献。回到概览，勾选 **仅看低库存**，点击某行的 **复核补货**。
 4. 对照全店销量、现货与安全库存调整数量。填 0 可排除一行，点 **保存草稿** 后刷新页面检查数量，再点 **提交审批**。本地开发环境可切换为 **演示主管** 退回或通过。**经营日报** 可下载 Markdown。
-5. 在 **智能问数** 试问“昨天的 GMV 和订单数是多少？”或“最近 30 天各渠道成交占比”。在 **数据与验证** 查看表结构、验证查询边界或运行 Eval。
+5. 在 **智能工作台** 试问“昨天的 GMV 和订单数是多少？”或“最近 30 天各渠道成交占比”。在 **数据与验证** 查看表结构、验证查询边界或运行 Eval。
 
 ![主管复核重新提交的补货单，右侧可回看每一版](docs/approval.png)
 
 ## 从问数到审批
 
-在智能问数中点“先查近7天热销商品，再看哪些商品需要补货。”，等待工具执行完毕后点 **打开补货计划**。库存工具只能查询，保存和审批由用户操作。也可从经营概览或日报进入同一页面。
+在智能工作台选择渠道并点击“开始调查”。若发现预警款，点 **打开补货计划** 进入全店人工复核。库存工具只能查询，保存和审批由用户操作。也可从经营概览或日报进入同一页面。
 
 1. **运营** 把首款数量改成 36 件，备注“周末上新”，保存草稿后提交。数量和库存快照随每一版写入 SQLite，未保存的输入只留在当前页面。
 2. **主管** 填写“已有 8 件在途，请扣除后重提”，选择退回。这里的在途数来自人工备注，系统没有对接采购数据。
@@ -52,9 +54,9 @@ python -m app.services.accounts lead reviewer store_001 store_002
 
 账号版部署请显式设置 `WORKBENCH_MODE=accounts`，为 SQLite 配置持久卷，限制跨域来源并使用 HTTPS。Docker Compose 可在命令前加 `docker compose exec backend`。密码使用独立盐值和 scrypt，服务端保存会话令牌摘要，浏览器令牌保存在当前标签页的 sessionStorage，8 小时过期或退出失效。该实现面向单机样例，未接入企业 SSO、外部采购或生产商家数据。
 
-## 智能问数与工具调用
+## 智能工作台与工具调用
 
-在「智能问数」选择 **经营 Agent**，试试以下两条路径。
+在「智能工作台」选择 **经营 Agent**，试试以下两条路径。
 
 - 输入“查看抖音小店的成交额”。系统追问日期，选择“昨天”，再问“那天猫呢？”和“换成近 7 天”。每轮只传递店铺、任务、时间、渠道和待澄清字段，不保存原始聊天记录。清空对话、离开问数或换店会重置条件。
 - 输入“先查近 7 天热销商品，再看哪些商品需要补货”。展开取数依据，核对商品销量和补货量来自哪些查询。无 Key 时使用本地规则，配置模型时通过 [Tool Calling](https://api-docs.deepseek.com/guides/tool_calls/) 选择工具。
@@ -134,7 +136,7 @@ python scripts/evaluate_agent.py --live --faults --out tmp/repair.json
 固定报表和单轮问数的事件如下。
 
 ```text
-event: skill_selected   # 路由命中的 Skill、运行模式（demo / live_llm）与当前 store_id
+event: skill_selected   # 路由命中的 Skill、运行模式（demo / live_llm / pi）与当前 store_id
 event: sql_generated    # 生成的原始 SQL 与业务意图标签
 event: ast_checked      # SqlGuardResult 完整审计结果（passed / blocked_reason / 已执行的 checks）
 event: query_executed   # 查询执行状态、列定义、结果行与耗时（ms）
@@ -209,7 +211,8 @@ python -m pytest -v tests
 | `WORKBENCH_MODE` | `auto` | 设为 accounts 强制登录，空账号库也不回退到公开预览 |
 | `WORKBENCH_DB` | `data/workbench.sqlite3` | 独立存放账号、会话与补货单，需可写的文件路径 |
 | `DUCKDB_PATH` | `:memory:` | 默认内存沙箱毫秒级启动；如需磁盘持久化可设 `data/ecommerce_sandbox.duckdb` |
-| `DEMO_MODE_ONLY` | `false` | 设为 `true` 时忽略服务端 Key 仅开放演示模式（公网部署推荐，仍允许前端 BYOK） |
+| `PI_ENABLED` | `false` | 启用可选的 Pi 调查，需独立 Node 24 依赖和服务端模型配置 |
+| `DEMO_MODE_ONLY` | `false` | 忽略服务端 Key 并停用 Pi。公开预览始终使用本地规则，账号和开发模式保留个人 Key 入口 |
 | `OPENAI_API_KEY` | 空 | OpenAI 兼容模型密钥；留空自动走免 Key 演示模式 |
 | `OPENAI_BASE_URL` | `https://api.deepseek.com/v1` | 模型接口地址（支持 DeepSeek / 通义千问 / 硅基流动 / OpenAI） |
 | `OPENAI_MODEL` | `deepseek-flash` | 默认模型名称 |

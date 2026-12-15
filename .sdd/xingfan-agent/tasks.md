@@ -2,7 +2,7 @@
 
 [需求](requirements.md) · [技术方案](design.md) · [实施计划](plan.md) · [任务清单](tasks.md) · [PRD v0.8](../../docs/plans/2026-12-15-xingfan-agent-design.md) · [原路线图](../../docs/superpowers/plans/2026-12-15-xingfan-releases.md)
 
-2026-12-15 · 待执行，共 29 项。原路线图的 13 项保留为上层任务，下文按独立验收结果细分。任务编号按依赖排序。每版最后一个放行检查须等待该版所有分支完成。
+2026-12-15 · v1.0 的 5 项已完成，[查看验证记录](../../docs/v1.0.md)。后续 24 项待执行，共 29 项。原路线图的 13 项保留为上层任务，下文按独立验收结果细分。任务编号按依赖排序。每版最后一个放行检查须等待该版所有分支完成。
 
 ## 使用约定
 
@@ -14,35 +14,35 @@
 
 ### TASK-001 · 确认复用范围和运行时契约
 
-- [ ] 对照 git status、git diff、HEAD 的 E01–E12 与模块表，产出按路径的复用、隔离、新建清单。标出本机试算、SQL 中断和早期草稿归属。确认 Pi SDK 与 Node 锁定方式、内部通信、Full 配置及新增测试目录。
+- [x] 对照 git status、git diff、HEAD 的 E01–E12 与模块表，产出按路径的复用、隔离、新建清单。标出本机试算、SQL 中断和早期草稿归属。确认 Pi SDK 与 Node 锁定方式、内部通信、Full 配置及新增测试目录。
 - 追踪至 REQ-002、REQ-003、NFR-004 → DES-002、DES-003 → PLAN-001，对应原任务 01–03。
 - 无前置任务。先完成清单，再启动三个并行分支。
 - 验收时，逐项用 git ls-files 和 git diff -- 路径核查。清单区分基线、本地差异和建议路径，记录不兼容项与责任人，未经评审的代码不成为依赖。
 
 ### TASK-002 · 建立同店 SKU 证据和独立参考答案
 
-- [ ] 在 agent_runner.py 的热销模板增加 ID 和稳定排序。使用 diagnosis.py 的日期与核账规则，在建议的 planning/coverage.py 核对候选覆盖。agent_eval.py 的 check 独立计算对照值。
+- [x] 在 agent_runner.py 的热销模板增加 ID 和稳定排序。使用 diagnosis.py 的日期与核账规则，在建议的 planning/coverage.py 核对候选覆盖。agent_eval.py 的 check 独立计算对照值。
 - 追踪至 REQ-002 → DES-002 → PLAN-001，对应原任务 01。
 - 前置为 TASK-001。可与 TASK-003、TASK-004 并行。
 - 新增 tests/test_coverage.py，构造同名同类同库存、榜尾并列、第 101 款预警、完整空集和缺 ID。分别注入缺日、GMV 上升和差额不平。只匹配目标 ID，缺证据不报空集，上涨不误归因。
 
 ### TASK-003 · 接通只读 Pi 循环与工具网关
 
-- [ ] 基于 workbench.py 的 stream_workbench_chat、tool_agent.py 的 validate 和 execute_tool，接入建议的 pi-runtime/src/loop.ts 及 runtime/pi.py、harness/gateway.py。返回实际引擎、停止原因、工具摘要和可撤销的运行标识。
+- [x] 基于 workbench.py 的 stream_workbench_chat、tool_agent.py 的 validate 和 execute_tool，接入建议的 pi-runtime/src/loop.ts 及 runtime/pi.py、harness/gateway.py。返回实际引擎、停止原因、工具摘要和可撤销的运行标识。
 - 追踪至 REQ-003、NFR-001、NFR-002、NFR-004 → DES-003 → PLAN-001，对应原任务 02。
 - 前置为 TASK-001。可与 TASK-002、TASK-004 并行。
 - 新增 tests/test_pi_loop.py，真实 SDK 配受控模型先查销售再依据观察查库存。第四个工具、撤销后调用和跨店提议均无执行记录。停 Pi 后原规则可用，选中 Pi 的失败单独显示。
 
 ### TASK-004 · 建立浏览器回归环境与看板返回状态
 
-- [ ] 先读 frontend/AGENTS.md 指定的 Next.js 指南。在 frontend/package.json 补测试运行器及隔离配置。修改 page.tsx、Operations.tsx、ChatWindow.tsx，保留原经营入口和店铺内筛选。
+- [x] 先读 frontend/AGENTS.md 指定的 Next.js 指南。在 frontend/package.json 补测试运行器及隔离配置。修改 page.tsx、Operations.tsx、ChatWindow.tsx，保留原经营入口和店铺内筛选。
 - 追踪至 REQ-001、NFR-001、NFR-004 → DES-001 → PLAN-001，对应原任务 03。
 - 前置为 TASK-001。可与 TASK-002、TASK-003 并行。
 - 新增 frontend/tests/workbench.spec.ts。模拟调查响应，从首页打开看板、切渠道、发起调查、再返回，核对原条件和位置。切店不再显示旧结果，公开访客无写入口。
 
 ### TASK-005 · 联调调查结论、证据与停止条件
 
-- [ ] 连接 tool_agent.py 的 run_tools、前端 sse.ts 和工作台摘要。核验完整服务端结果，输出已命中、已核实空集或证据不足。保留旧 complete 合同。
+- [x] 连接 tool_agent.py 的 run_tools、前端 sse.ts 和工作台摘要。核验完整服务端结果，输出已命中、已核实空集或证据不足。保留旧 complete 合同。
 - 追踪至 REQ-001、REQ-002、REQ-003、NFR-001、NFR-002、NFR-004 → DES-001、DES-002、DES-003 → PLAN-001，对应原任务 01–03。
 - 前置为 TASK-002、TASK-003、TASK-004。按前置顺序执行。
 - 运行 python -m pytest -q tests/test_tool_agent.py tests/test_workbench.py，另以无 Key 和受控 Pi 各查抖音七日热销与库存。遗漏第二工具、库存超时均显示部分完成，返回不重跑，V01、V04、V05、V09、V16 通过。
