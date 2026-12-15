@@ -12,6 +12,7 @@
 - 核对审批和恢复逻辑，参考 [数据库与实体](xingfan/03-data.md)、[Pi Runtime 与 Harness](xingfan/04-runtime.md)。
 - 设计工作台时，对照 [API 与事件协议](xingfan/05-api.md) 和 [页面及交互](xingfan/06-workbench.md)。
 - 评审各版范围、文件和验证步骤，查看 [分版本路线图与任务清单](../superpowers/plans/2026-12-15-xingfan-releases.md)。
+- 从需求追踪到代码证据、里程碑和验收任务，查看 [SDD 开发准备文档](../../.sdd/xingfan-agent/requirements.md) 与[任务覆盖矩阵](../../.sdd/xingfan-agent/tasks.md)。
 
 ## 1. 这次确定了什么
 
