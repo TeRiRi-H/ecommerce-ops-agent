@@ -74,9 +74,12 @@ async def workbench_health(
 
 
 @router.get("/stores")
-async def list_stores(user: Identity) -> dict[str, Any]:
+async def list_stores(user: Identity, request: Request) -> dict[str, Any]:
+    dates = dict(_get_duckdb(request).execute(
+        "SELECT store_id, MAX(metric_date) FROM daily_metrics GROUP BY store_id"
+    ).fetchall())
     return {
-        "stores": [s for s in STORES if s["store_id"] in user.stores],
+        "stores": [{**s, "as_of": dates.get(s["store_id"])} for s in STORES if s["store_id"] in user.stores],
         "default_store_id": user.stores[0],
         "user": {"name": user.name, "mode": user.mode, "role": user.role},
     }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { fetchHealth, fetchSchema, fetchStores, getJson } from "@/lib/api";
 import { LlmSettings, SchemaTable, StoreInfo, User } from "@/lib/types";
 import ArchitectureModal from "@/components/ArchitectureModal";
@@ -12,10 +12,10 @@ import Operations from "@/components/Operations";
 import "./workspace.css";
 
 const pages = {
+  ask: ["智能工作台", "M4 4h16v13H9l-5 4zM8 9h8m-8 4h5"],
   overview: ["经营概览", "M3 19V5M3 19h18M6 14l5-5 4 3 6-8"],
   stock: ["补货计划", "M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10M8 5l9 4"],
   daily: ["经营日报", "M5 3h10l4 4v14H5zM9 8h3m-3 4h6m-6 4h6"],
-  ask: ["智能问数", "M4 4h16v13H9l-5 4zM8 9h8m-8 4h5"],
   tools: ["数据与验证", "M12 3l8 3v6q0 5-8 9-8-4-8-9V6zM8 12l3 3 5-6"],
 };
 type View = keyof typeof pages;
@@ -81,11 +81,16 @@ export default function Home() {
   const [sessionError, setSessionError] = useState("");
   const [stores, setStores] = useState<StoreInfo[]>([]);
   const [selected, setSelected] = useState("");
-  const [view, setView] = useState<View>("overview");
+  const [view, setView] = useState<View>("ask");
+  const [pi, setPi] = useState(false);
+  const dashboardScroll = useRef(0);
+  useLayoutEffect(() => {
+    window.scrollTo(0, view === "overview" ? dashboardScroll.current : 0);
+  }, [view, selected]);
   const [modal, setModal] = useState("");
   const [error, setError] = useState(false);
   const [serverModel, setServerModel] = useState("");
-  const [prompt, setPrompt] = useState<{ prompt: string } | null>(null);
+  const [prompt, setPrompt] = useState<{ prompt: string; fromDashboard: boolean } | null>(null);
   const [focus, setFocus] = useState("");
   const [settings, save] = useState<LlmSettings>({
     apiKey: "", baseUrl: "https://api.deepseek.com/v1", model: "deepseek-flash", forceDemo: false,
@@ -96,10 +101,10 @@ export default function Home() {
     window.addEventListener("login-required", requireLogin);
     Promise.all([fetchStores(), fetchHealth()]).then(([data, health]) => {
       setUser(data.user);
-      if (data.user.role === "reviewer") setView("stock");
+      setPi(Boolean(health.pi_enabled) && data.user.mode !== "preview");
       setStores(data.stores);
       setSelected(data.default_store_id);
-      if (health.server_llm_configured) setServerModel(health.default_model);
+      if (health.server_llm_configured && data.user.mode !== "preview") setServerModel(health.default_model);
     }).catch(() => setError(true));
     return () => window.removeEventListener("login-required", requireLogin);
   }, []);
@@ -108,10 +113,10 @@ export default function Home() {
 
   const store = stores.find(s => s.store_id === selected);
   const navigate = (next: View, product = "") => {
-    setPrompt(next === "ask" && product ? { prompt: product } : null);
+    if (view === "overview") dashboardScroll.current = window.scrollY;
+    setPrompt(next === "ask" && product ? { prompt: product, fromDashboard: view === "overview" } : null);
     setFocus(next === "stock" ? product : "");
     setView(next);
-    window.scrollTo(0, 0);
   };
   const model = !settings.forceDemo && (settings.apiKey.trim() ? settings.model : serverModel);
   return <div className="workspace">
@@ -132,12 +137,13 @@ export default function Home() {
         </button>)}</nav>
       <div className="rail-foot">
         <button onClick={() => setModal("eval")}>Eval 回归</button>
-        <button onClick={() => setModal("model")}>模型配置</button>
+        {user && user.mode !== "preview" && <button onClick={() => setModal("model")}>模型配置</button>}
       </div>
     </aside>
     <main className="desk">
       <header className="storebar">
         <select aria-label="切换模拟店铺" value={selected} onChange={e => {
+          dashboardScroll.current = 0;
           setSelected(e.target.value);
           setPrompt(null);
           setFocus("");
@@ -149,6 +155,7 @@ export default function Home() {
           onChange={e => {
             const reviewer = e.target.value === "reviewer";
             sessionStorage.setItem("demoRole", e.target.value);
+            dashboardScroll.current = 0;
             setUser({...user, role: reviewer ? "reviewer" : "operator", name: reviewer ? "演示主管" : "演示运营"});
             navigate("stock");
           }}>
@@ -161,7 +168,8 @@ export default function Home() {
           } catch { setSessionError("退出失败，请重试"); }
         }}>{user.name} · {user.role === "operator" ? "运营" : "主管"} / 退出</button> : null}
         {sessionError && <small role="alert">{sessionError}</small>}
-        <button onClick={() => setModal("model")}>{model ? "问数模型 · " + model : "免 Key 模式"}</button>
+        {user?.mode === "preview" ? <small className="ml-auto">只读预览</small> :
+          <button onClick={() => setModal("model")}>{model ? "问数模型 · " + model : "免 Key 模式"}</button>}
       </header>
       {error ? <div className="load"><p>未连接到经营数据服务</p><button className="primary" onClick={() => location.reload()}>重试</button></div>
         : !store || !user ? <div className="load">正在连接店铺…</div> :
@@ -169,7 +177,10 @@ export default function Home() {
             {view === "tools" ? <Tools store={store} evaluate={() => setModal("eval")} architecture={() => setModal("architecture")}
               ask={text => navigate("ask", text)} />
               : view === "ask" ? <div className="ask-pane">
-                <ChatWindow openStock={() => navigate("stock")} store={store} llmSettings={settings} quickPromptSignal={prompt}/>
+                <ChatWindow openStock={() => navigate("stock")} store={store} llmSettings={settings}
+                  quickPromptSignal={prompt} piAvailable={pi} hasModel={!!model}
+                  dashboard={prompt?.fromDashboard
+                    ? () => navigate("overview") : undefined}/>
               </div> : null}
             <Operations user={user} store={store} view={view} navigate={navigate} focus={focus} />
           </div>}

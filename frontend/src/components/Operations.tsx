@@ -73,6 +73,8 @@ function Overview({ msg, go }: { msg: ChatMessage; go: Go }) {
         </div>
         <label><input type="checkbox" checked={onlyRisk} onChange={e => filter(e.target.checked)}/> 仅看低库存（{risks.length}）</label>
         <button className="secondary" onClick={() => go("ask", "近7天" + channel.渠道 + "的 GMV 波动主要来自订单量还是客单价？")}>追问量价变化</button>
+        <button className="primary" title={period.start + " 至 " + period.end + "，按渠道实付销售额前十核对全店库存"}
+          onClick={() => go("ask", "近7天" + channel.渠道 + "热销商品中，哪些存在库存风险？")}>调查热销库存</button>
         <button className="secondary" onClick={() => go("stock")}>全店补货计划</button>
       </div>
       <div className="table-wrap"><table>

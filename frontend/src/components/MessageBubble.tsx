@@ -258,7 +258,8 @@ export default function MessageBubble({ message }: Props) {
               Skill · {message.skillInfo.skill_name}
             </span>
             <span className="px-2 py-0.5 rounded-md bg-zinc-800 text-zinc-300 font-mono">
-              {message.skillInfo.runtime_mode === "live_llm"
+              {message.skillInfo.runtime_mode === "pi" ? "Pi · " + message.skillInfo.model
+                : message.skillInfo.runtime_mode === "live_llm"
                 ? `Live LLM: ${message.skillInfo.model}`
                 : "免 Key 演示引擎"}
             </span>
@@ -269,7 +270,7 @@ export default function MessageBubble({ message }: Props) {
         )}
 
         {message.notice && (
-          <div className="px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs text-amber-300">
+          <div className="px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs text-amber-900">
             {message.notice}
           </div>
         )}

@@ -20,6 +20,7 @@ export type User = {
 };
 
 export interface StoreInfo {
+  as_of?: string;
   store_id: string;
   store_name: string;
   region: string;
@@ -92,6 +93,7 @@ export interface LlmSettings {
 }
 
 export interface HealthInfo {
+  pi_enabled?: boolean;
   status: string;
   service: string;
   sandbox_tables: number;

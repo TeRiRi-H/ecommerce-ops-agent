@@ -4,6 +4,7 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import { ChatMessage, ChatMode, DialogueState, LlmSettings, StoreInfo } from "@/lib/types";
 import { getChatStreamUrl } from "@/lib/api";
 import { applyEvent, streamWorkbenchSSE } from "@/lib/sse";
+import Investigation from "@/features/workbench/Investigation";
 import ChatInput from "./ChatInput";
 import MessageBubble, { toolLabels } from "./MessageBubble";
 
@@ -11,6 +12,9 @@ interface Props {
   store: StoreInfo | null;
   llmSettings: LlmSettings;
   openStock: () => void;
+  dashboard?: () => void;
+  piAvailable: boolean;
+  hasModel: boolean;
   quickPromptSignal?: { prompt: string } | null;
 }
 
@@ -21,11 +25,13 @@ function generateId() {
 }
 
 const EXAMPLES = [
-  "昨天的 GMV 和订单数是多少？", "近 30 天各渠道成交占比", "查看抖音小店的成交额",
-  "先查近7天热销商品，再看哪些商品需要补货。", "近7天GMV波动归因",
+  "昨天的 GMV 和订单数是多少？", "近 30 天各渠道成交占比",
 ];
 
-export default function ChatWindow({ openStock, store, llmSettings, quickPromptSignal }: Props) {
+export default function ChatWindow({ openStock, store, llmSettings, quickPromptSignal,
+  dashboard, piAvailable, hasModel }: Props) {
+  const [engine, chooseEngine] = useState("auto");
+  const pi = piAvailable && !llmSettings.forceDemo && engine === "pi";
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [chatMode, setChatMode] = useState<ChatMode>("agent");
   const [context, remember] = useState<DialogueState>();
@@ -80,11 +86,12 @@ export default function ChatWindow({ openStock, store, llmSettings, quickPromptS
             question: content,
             store_id: storeId,
             mode,
+            engine: mode === "agent" && pi && !local ? "pi" : "auto",
             context: mode === "agent" ? context : undefined,
             force_demo: local || llmSettings.forceDemo,
             model: llmSettings.model || undefined,
           },
-          llmSettings,
+          mode === "agent" && pi ? { ...llmSettings, apiKey: "", baseUrl: "", model: "" } : llmSettings,
           controller.signal
         )) {
           if (controller.signal.aborted) return;
@@ -96,7 +103,9 @@ export default function ChatWindow({ openStock, store, llmSettings, quickPromptS
           patchAssistant((current) => applyEvent(current, event));
         }
       } catch (e) {
-        if ((e as Error).name !== "AbortError") {
+        if (controller.signal.aborted) {
+          patchAssistant(current => ({ ...current, status: "cancelled", notice: "已停止本次调查" }));
+        } else {
           setError(e instanceof Error ? e.message : "请求后端接口失败");
         }
       } finally {
@@ -106,7 +115,7 @@ export default function ChatWindow({ openStock, store, llmSettings, quickPromptS
         }
       }
     },
-    [store, llmSettings, chatMode, context]
+    [store, llmSettings, chatMode, context, pi]
   );
 
   useEffect(() => {
@@ -117,14 +126,14 @@ export default function ChatWindow({ openStock, store, llmSettings, quickPromptS
     ) {
       const timer = window.setTimeout(() => {
         lastSignalRef.current = quickPromptSignal;
-        const diagnostic = quickPromptSignal.prompt.includes("量还是客单价");
+        const diagnostic = Boolean(dashboard);
         const mode = diagnostic ? "agent" : "generate";
         setChatMode(mode);
         void handleSend(quickPromptSignal.prompt, mode, !diagnostic);
       }, 0);
       return () => window.clearTimeout(timer);
     }
-  }, [quickPromptSignal, streaming, handleSend]);
+  }, [quickPromptSignal, streaming, handleSend, dashboard]);
 
   const handleStop = () => {
     abortRef.current?.abort();
@@ -150,50 +159,41 @@ export default function ChatWindow({ openStock, store, llmSettings, quickPromptS
 
   return (
     <div className="flex flex-col h-full min-h-0">
-      {/* Sub-header */}
-      <div className="flex items-center justify-between px-4 py-2.5 border-b border-border bg-white">
-        <div className="flex items-center gap-2 text-xs">
-          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-          <span className="font-semibold">
-            智能问数
-          </span>
-          <span className="hidden sm:inline text-muted">
-            · 模拟店铺：<span className="font-mono text-slate-600">{storeName}</span>
-          </span>
-        </div>
-        {messages.length > 0 && (
-          <button
-            type="button"
-            onClick={handleNewChat}
-            className="text-xs text-muted hover:text-foreground px-2 py-1 rounded-md hover:bg-slate-100 transition-colors"
-          >
-            清空对话
-          </button>
-        )}
-      </div>
-
-      <div className="flex flex-wrap gap-2 items-center px-4 py-3 border-b border-slate-200 bg-white text-xs">
+      <div className="flex flex-wrap gap-1 items-center px-3 py-2 border-b border-slate-200 bg-white text-xs">
+        {dashboard && <button type="button" className="px-2 py-2 text-blue-800" onClick={dashboard}>
+          返回经营概览
+        </button>}
         {(["agent", "generate"] as const).map(m => <button key={m} disabled={streaming}
           aria-pressed={chatMode === m} className={chatMode === m ? "rounded-md bg-blue-50 text-blue-800 px-3 py-2" : "px-3 py-2 text-slate-500"}
           onClick={() => { if (m !== chatMode) { handleNewChat(); setChatMode(m); } }}>
           {m === "agent" ? "经营 Agent" : "单次问数 / Text2SQL"}
         </button>)}
-        <span className="text-slate-500">
+        <span className="hidden md:inline px-2 text-slate-500">
           {context ? ["当前条件", toolLabels[context.topic ?? ""], context.period, context.channel].filter(Boolean).join(" · ")
             : chatMode === "agent" ? "可追问日期与渠道" : "每次问数独立执行"}
         </span>
+        <div className="ml-auto flex gap-2 items-center text-slate-600">
+          {chatMode === "agent" && piAvailable && !llmSettings.forceDemo ?
+            <select aria-label="执行引擎" disabled={streaming} value={engine}
+              onChange={e => chooseEngine(e.target.value)} className="py-1">
+              <option value="auto">{hasModel ? "原生模型" : "本地规则"}</option>
+              <option value="pi">Pi · 服务端模型</option>
+            </select> : <span>{hasModel ? "原生模型" : "本地规则"}</span>}
+          {messages.length > 0 && <button disabled={streaming} className="p-2" onClick={handleNewChat}>清空对话</button>}
+        </div>
       </div>
 
       {/* Messages area */}
       <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-5 space-y-4 w-full max-w-5xl mx-auto">
-        {messages.length === 0 && (
+        {messages.length === 0 && chatMode === "agent" && (
+          <Investigation asOf={store?.as_of} ask={question => void handleSend(question)} />
+        )}
+        {messages.length === 0 && chatMode === "generate" && (
           <div className="max-w-3xl mx-auto pt-4 pb-6 space-y-5">
             <h2 className="text-2xl font-semibold">想了解店里的哪些数据？</h2>
-            <p className="text-sm text-muted">{chatMode === "agent"
-              ? "试试先查抖音小店成交额，选择时间后再问“那天猫呢？”。免 Key 使用规则，配置模型后由模型选择工具。"
-              : "配置模型后可自由生成只读 SQL。切换模式或店铺时清空对话。"}</p>
+            <p className="text-sm text-muted">配置模型后可自由生成只读 SQL。切换模式或店铺时清空对话。</p>
             <div className="flex flex-wrap gap-3">
-              {(chatMode === "agent" ? EXAMPLES : EXAMPLES.slice(0, 2)).map(text => (
+              {EXAMPLES.map(text => (
                 <button key={text} onClick={() => void handleSend(text)}
                   className="text-sm border rounded-lg bg-white border-slate-300 hover:border-blue-500 px-4 py-3">{text}</button>
               ))}
