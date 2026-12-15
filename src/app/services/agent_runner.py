@@ -139,15 +139,16 @@ def _detect_demo_sql(question: str, skill: OpsSkill, trusted_store_id: str, *, c
     if any(k in q_low for k in ("热销", "top", "畅销", "商品", "sku", "卖得最好")):
         return (
             f"{window}热销商品销售额排行",
-            f"SELECT p.sku_name AS 商品名称, p.category AS 类目, "
+            f"SELECT p.product_id AS 商品ID, p.sku_name AS 商品名称, p.category AS 类目, "
+            f"(SELECT MAX(metric_date) FROM daily_metrics) AS 数据日期, "
             f"SUM(oi.qty) AS 累计销量, ROUND(SUM(oi.line_amount), 2) AS 累计销售额, p.stock_qty AS 当前库存 "
             f"FROM order_items oi "
             f"JOIN orders o ON oi.order_id = o.order_id "
             f"JOIN products p ON oi.product_id = p.product_id "
             f"WHERE o.store_id = '{trusted_store_id}' AND o.status = 'paid' "
             f"{channel_filter}AND o.order_date {bounds} "
-            f"GROUP BY p.sku_name, p.category, p.stock_qty "
-            f"ORDER BY 累计销售额 DESC LIMIT 10;",
+            f"GROUP BY p.product_id, p.sku_name, p.category, p.stock_qty "
+            f"ORDER BY 累计销售额 DESC, p.product_id LIMIT 10;",
         )
 
     if any(k in q_low for k in ("会员", "新客", "复购", "vip")):

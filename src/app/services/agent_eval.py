@@ -78,11 +78,12 @@ def check(conn, case, output):
         return sorted((r["渠道"], r["变化"]) for r in channels) == sorted(expected)
     if name == "products":
         expected = conn.execute(f"""
-            SELECT p.sku_name, ROUND(SUM(i.line_amount),2)
+            SELECT p.product_id, ROUND(SUM(i.line_amount),2)
             FROM orders o JOIN order_items i USING(order_id) JOIN products p USING(product_id)
-            WHERE {where} GROUP BY p.sku_name ORDER BY 2 DESC LIMIT 10
+            WHERE {where} AND p.store_id=o.store_id AND i.store_id=o.store_id
+            GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 10
         """, args).fetchall()
-        return sorted((r["商品名称"], r["累计销售额"]) for r in rows) == sorted(expected)
+        return [(r.get("商品ID"), r["累计销售额"]) for r in rows] == expected
     if name in ("members", "channels"):
         key, field = ("会员分层", "buyer_tier") if name == "members" else ("渠道", "channel")
         expected = conn.execute(f"""

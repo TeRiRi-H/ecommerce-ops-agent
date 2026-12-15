@@ -115,7 +115,7 @@ def execute_tool(conn: duckdb.DuckDBPyConnection, sid: str, name: str, args: Rec
             text = f"**{channel}** · " + text
     trace = [{"name": LABELS[name], **res}, *evidence.get("trace", [])]
     ok = all(step["ok"] for step in trace) and not evidence.get("issue")
-    return {"name": name, "args": args, "ok": ok, "answer": text, "trace": trace}
+    return {"name": name, "store_id": sid, "args": args, "ok": ok, "answer": text, "trace": trace}
 
 
 async def model_steps(client: AsyncOpenAI, model: str, question: str, state: Context,
