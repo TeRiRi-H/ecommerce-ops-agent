@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     openai_base_url: str = "https://api.deepseek.com/v1"
     openai_model: str = "deepseek-flash"
     demo_mode_only: bool = False
+    pi_enabled: bool = False
     duckdb_path: str = ":memory:"
     rate_limit_rpm: int = 30
     workbench_db: str = "data/workbench.sqlite3"

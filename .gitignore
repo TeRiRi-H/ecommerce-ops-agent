@@ -30,6 +30,9 @@ MANIFEST
 # =============================================================================
 .env
 .venv
+pi-runtime/node_modules/
+frontend/playwright-report/
+frontend/test-results/
 env/
 venv/
 ENV/

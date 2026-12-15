@@ -28,6 +28,17 @@ jobs:
           PYTHONPATH: src
         run: python -m pytest -v tests
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: pi-runtime/package-lock.json
+      - name: Check Pi with a local model fixture
+        run: |
+          npm --prefix pi-runtime ci --ignore-scripts
+          npm --prefix pi-runtime run typecheck
+          python -m pytest -q tests/test_pi_loop.py
+
   frontend-build:
     runs-on: ubuntu-latest
     defaults:

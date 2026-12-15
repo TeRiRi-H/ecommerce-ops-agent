@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Annotated, Any, AsyncIterator
+from typing import Annotated, Any, AsyncIterator, Literal
+from contextlib import aclosing
 
 import duckdb
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -11,7 +12,8 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.config import get_settings
-from app.services.accounts import Identity
+from app.services.accounts import Identity, current_user
+from app.services.harness.gateway import Gateway
 from app.services.agent_runner import run_agent_stream
 from app.services.dialogue import Context
 from app.services.tool_agent import run_tools
@@ -36,6 +38,7 @@ class WorkbenchChatRequest(BaseModel):
     question: str = Field(..., min_length=1, max_length=2000)
     store_id: str = Field(default="store_001")
     mode: str = Field(default="generate")
+    engine: Literal["auto", "pi"] = "auto"
     context: Context | None = None
     force_demo: bool = Field(default=False)
     api_key: str | None = Field(default=None)
@@ -66,6 +69,7 @@ async def workbench_health(
         "server_llm_configured": has_server_key,
         "default_model": settings.openai_model if has_server_key else "Built-in Sandbox Engine",
         "demo_mode_available": True,
+        "pi_enabled": settings.pi_enabled and has_server_key,
     }
 
 
@@ -142,6 +146,10 @@ async def stream_workbench_chat(
 
     user.check(payload.store_id)
     settings = get_settings()
+    if payload.engine == "pi" and payload.mode != "agent":
+        raise HTTPException(422, "Pi 仅支持经营 Agent")
+    if payload.engine == "pi" and user.mode == "preview":
+        raise HTTPException(403, "公开预览仅可使用本地规则")
     header_key = (request.headers.get("X-LLM-API-Key") or "").strip()
     header_base = (request.headers.get("X-LLM-Base-URL") or "").strip()
     header_model = (request.headers.get("X-LLM-Model") or "").strip()
@@ -155,16 +163,33 @@ async def stream_workbench_chat(
     if user_key:
         effective_model = (payload.model or header_model or effective_model).strip()
 
+    def authorized() -> bool:
+        try:
+            actor = current_user(request)
+            actor.check(payload.store_id)
+            return (actor.mode, actor.name, actor.role) == (user.mode, user.name, user.role)
+        except HTTPException:
+            return False
+
     async def event_generator() -> AsyncIterator[str]:
         try:
             cfg = {"api_key": effective_key, "base_url": effective_base, "model": effective_model,
                    "force_demo": "1" if payload.force_demo else ""}
+            if user.mode == "preview":
+                cfg = {"api_key": "", "force_demo": "1"}
+            if payload.engine == "pi":
+                cfg = {"engine": "pi", "base_url": settings.openai_base_url,
+                       "model": settings.openai_model, "force_demo": payload.force_demo,
+                       "api_key": settings.openai_api_key.strip()
+                       if settings.pi_enabled and not settings.demo_mode_only else ""}
             if payload.mode == "agent":
-                events = run_tools(conn, payload.question, payload.store_id, payload.context, cfg)
+                events = run_tools(conn, payload.question, payload.store_id, payload.context, cfg,
+                                   Gateway(authorized))
             else:
                 events = run_agent_stream(conn, payload.question, payload.store_id, payload.mode, cfg)
-            async for ev_type, ev_data in events:
-                yield _sse_line(ev_type, ev_data)
+            async with aclosing(events):
+                async for ev_type, ev_data in events:
+                    yield _sse_line(ev_type, ev_data)
         except Exception as exc:
             # Sanitize potential secret fragments if any error echoes auth headers
             safe_err = re.sub(r"sk-[A-Za-z0-9_\-]{8,}", "sk-***", str(exc))

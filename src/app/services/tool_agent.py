@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from contextlib import aclosing
 from urllib.parse import urlparse
 from typing import Any, AsyncIterator
 
@@ -11,12 +12,13 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.services.agent_runner import _detect_demo_sql, _format_answer
 from app.services.dialogue import Channel, Context, LABELS, PERIOD_RE, clarify, resolve
+from app.services.harness.gateway import Gateway, Halt, MAX_ROUNDS, MAX_TOOLS
+from app.services.runtime.pi import proposals
 from app.services.skills_registry import get_skill_by_id
 from app.services.sql_guard import execute_guarded_duckdb_query
 
 Record = dict[str, Any]
-MAX_ROUNDS = 4
-MAX_TOOLS = 3
+
 
 
 class Empty(BaseModel):
@@ -119,7 +121,7 @@ def execute_tool(conn: duckdb.DuckDBPyConnection, sid: str, name: str, args: Rec
 
 
 async def model_steps(client: AsyncOpenAI, model: str, question: str, state: Context,
-                      conn: duckdb.DuckDBPyConnection) -> AsyncIterator[tuple[str, Record]]:
+                      conn: duckdb.DuckDBPyConnection, gate: Gateway) -> AsyncIterator[tuple[str, Record]]:
     conditions = {"period": state.period, "channel": state.channel}
     if state.topic and (len(question.strip()) <= 9 or "呢" in question):
         conditions["topic"] = state.topic
@@ -135,6 +137,7 @@ async def model_steps(client: AsyncOpenAI, model: str, question: str, state: Con
     repaired = False
     done = set()
     for _ in range(MAX_ROUNDS):
+        gate.model()
         response = await client.chat.completions.create(
             model=model, messages=messages, tools=TOOLS, tool_choice="auto",
             temperature=0, max_tokens=320,
@@ -170,7 +173,9 @@ async def model_steps(client: AsyncOpenAI, model: str, question: str, state: Con
                 repaired = True
                 observation = {"error": str(exc), "expected": arguments(name, state)}
             else:
+                gate.tool(name)
                 yield "tool_start", {"name": name, "args": args}
+                gate.check()
                 result = execute_tool(conn, state.store_id, name, args)
                 yield "tool_result", result
                 if not result["ok"]:
@@ -185,20 +190,78 @@ async def model_steps(client: AsyncOpenAI, model: str, question: str, state: Con
         raise RuntimeError("limit")
 
 
-async def run_tools(conn, question: str, sid: str, previous: Context | None, cfg: Record):
+async def pi_steps(conn: duckdb.DuckDBPyConnection, question: str, state: Context,
+                   cfg: Record, gate: Gateway) -> AsyncIterator[tuple[str, Record]]:
+    start = {
+        "api_key": cfg["api_key"], "base_url": cfg["base_url"], "model": cfg["model"],
+        "tools": [item["function"] for item in TOOLS],
+        "system": "用只读工具回答经营问题。按条件原样传参，需要多份证据时依次查询，完成即停止。",
+        "question": question + "\n当前条件 " + state.model_dump_json(exclude={"store_id"}),
+    }
+    async with aclosing(proposals(start, gate)) as packets:
+        async for packet in packets:
+            kind = packet["kind"]
+            if kind == "usage":
+                yield "model_usage", {"tokens": packet.get("tokens")}
+                continue
+            if kind == "invalid":
+                gate.repair()
+                yield "tool_error", {"name": "", "reason": "工具提议无效，请核对参数"}
+                continue
+            if kind != "tool" or packet["name"] not in SIGNATURES:
+                raise Halt("未知工具或事件")
+            name = packet["name"]
+            try:
+                args = validate(name, json.dumps(packet["args"]), state)
+            except ValueError as exc:
+                gate.repair()
+                yield "tool_error", {"name": name, "reason": str(exc)}
+                packet["observation"] = {"error": str(exc), "expected": arguments(name, state)}
+                continue
+            gate.tool(name)
+            yield "tool_start", {"name": name, "args": args}
+            gate.check()
+            result = execute_tool(conn, state.store_id, name, args)
+            yield "tool_result", result
+            if not result["ok"]:
+                return
+            packet["observation"] = {"answer": result["answer"][:700],
+                                     "rows": result["trace"][0]["rows"][:5]}
+
+
+async def _live_steps(conn, question, state, cfg, gate) -> AsyncIterator[tuple[str, Record]]:
+    if cfg.get("engine") == "pi":
+        async with aclosing(pi_steps(conn, question, state, cfg, gate)) as events:
+            async for event in events:
+                yield event
+        return
+    async with AsyncOpenAI(api_key=cfg["api_key"], base_url=cfg.get("base_url") or None,
+                           max_retries=0, timeout=45) as client:
+        async for event in model_steps(client, cfg["model"], question, state, conn, gate):
+            yield event
+
+
+async def run_tools(conn, question: str, sid: str, previous: Context | None, cfg: Record,
+                    gate: Gateway | None = None):
     """Common SSE contract for interactive use and replay. Never fall back to rules in a live score."""
     state, topics = resolve(question, sid, previous)
     live = bool(cfg.get("api_key")) and not cfg.get("force_demo")
-    mode = "live_llm" if live else "demo"
+    gate = gate or Gateway(lambda: True)
+    mode = "pi" if cfg.get("engine") == "pi" else "live_llm" if live else "demo"
+    summary = {"runtime_mode": mode, "run_id": gate.run_id}
+    if mode == "pi" and not live:
+        yield "notice", {"message": "Pi 未启用或缺少服务端模型配置"}
+        yield "complete", {**summary, "status": "error", "stop_reason": "Pi 不可用"}
+        return
     yield "skill_selected", {
-        "skill_id": "agent", "skill_name": "工具调用" if live else "本地规则",
+        "skill_id": "agent", "skill_name": "Pi 调查" if mode == "pi" else "工具调用" if live else "本地规则",
         "trusted_store_id": sid, "category": "agent", "runtime_mode": mode, "model": cfg.get("model", ""),
     }
     # Preserve deterministic policy handling before sending anything to a provider.
     intent, _ = _detect_demo_sql(question, get_skill_by_id("adhoc_query"), sid)
     if "拦截演示" in intent or "隔离测试" in intent:
         yield "answer_delta", {"delta": "仅允许当前店铺的只读经营查询，请在顶部切换店铺或调整问题。"}
-        yield "complete", {"status": "blocked", "runtime_mode": mode}
+        yield "complete", {**summary, "status": "blocked", "stop_reason": "权限或查询范围受限"}
         return
     if not live and not topics and not state.pending:
         state.pending = "topic"
@@ -206,31 +269,38 @@ async def run_tools(conn, question: str, sid: str, previous: Context | None, cfg
         prompt = clarify(state)
         yield "clarification", prompt
         yield "answer_delta", {"delta": prompt["question"]}
-        yield "complete", {"status": "clarify", "context": state.model_dump(), "runtime_mode": mode}
+        yield "complete", {**summary, "status": "clarify", "context": state.model_dump(), "stop_reason": "等待补充条件"}
         return
 
     outputs = []
     status = "success"
-    if live:
-        try:
-            async with AsyncOpenAI(api_key=cfg["api_key"], base_url=cfg.get("base_url") or None,
-                                   max_retries=0, timeout=45) as client:
-                async for event, data in model_steps(client, cfg["model"], question, state, conn):
+    reason = ""
+    try:
+        if live:
+            async with aclosing(_live_steps(conn, question, state, cfg, gate)) as events:
+                async for event, data in events:
                     if event == "tool_result":
                         outputs.append(data)
                     yield event, data
-        except Exception:
-            status = "partial" if outputs else "error"
-            yield "notice", {"message": "模型调用未完整结束，请确认接口支持工具调用。仅展示已执行的结果。"}
-    else:
-        for name in topics:
-            args = arguments(name, state)
-            yield "tool_start", {"name": name, "args": args}
-            result = execute_tool(conn, sid, name, args)
-            outputs.append(result)
-            yield "tool_result", result
-            if not result["ok"]:
-                break
+        else:
+            for name in topics:
+                args = arguments(name, state)
+                gate.tool(name)
+                yield "tool_start", {"name": name, "args": args}
+                gate.check()
+                result = execute_tool(conn, sid, name, args)
+                outputs.append(result)
+                yield "tool_result", result
+                if not result["ok"]:
+                    break
+    except Halt as exc:
+        reason = str(exc)
+    except Exception:
+        # 外部 SDK、子进程和工具可能携带凭据，只向 SSE 发送固定分类。
+        reason = "Pi 运行时或模型服务不可用" if mode == "pi" else "调查中断，无法继续查询"
+    if reason:
+        status = "partial" if outputs else "error"
+        yield "notice", {"message": reason}
 
     if not outputs:
         status = "error"
@@ -239,7 +309,8 @@ async def run_tools(conn, question: str, sid: str, previous: Context | None, cfg
     text = "\n\n".join(r["answer"] for r in outputs) or "未获得可核对的经营数据。"
     for offset in range(0, len(text), 48):
         yield "answer_delta", {"delta": text[offset:offset + 48]}
-    final = {"status": status, "runtime_mode": mode}
+    final = {**summary, "status": status, "tools": [r["name"] for r in outputs],
+             "stop_reason": reason or ("已完成" if status == "success" else "缺少有效查询结果")}
     if status == "success":
         first = outputs[0]
         state.topic = first["name"]
