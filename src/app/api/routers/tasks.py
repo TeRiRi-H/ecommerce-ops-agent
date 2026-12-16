@@ -26,9 +26,10 @@ class Scope(Payload):
 class Create(Payload):
     store_id: str
     goal: str = Field(min_length=1, max_length=256)
-    mode: Literal["read_only", "collaborative"] = "read_only"
+    mode: Literal["read_only", "collaborative", "authorized"] = "read_only"
+    skus: list[str] = Field(default_factory=list,max_length=200)
     scope: Scope = Scope()
-    requested_actions: list[Literal["investigate"]] = Field(default=["investigate"], max_length=1, min_length=1)
+    requested_actions: list[Literal["investigate","create_draft","submit"]] = Field(default=["investigate"], max_length=3, min_length=1)
 
 
 class Change(Scope):
@@ -39,6 +40,8 @@ class Change(Scope):
 @router.post("/tasks", status_code=202)
 def create_task(body: Create, token: Token, user: Identity, background: BackgroundTasks):
     full.authorize(user, body.store_id, "create")
+    if body.mode!="read_only" and user.role!="operator":
+        raise HTTPException(403,"仅运营可委托补货")
     from app.worker import publish
     background.add_task(publish)
     with full.database() as db:
@@ -179,3 +182,52 @@ def preview(store: str, user: Identity, request: Request, scenario: Literal["sim
             "engine":"rules", "limits":models.limits(spec),
             "usage":{"tools":len(topics), "models":0, "children":len(runs)-1},
             "runs":[{**r, "run_id":str(i), "parent_id":"0" if i else None} for i,r in enumerate(runs)]}
+
+
+from app.services.harness.grants import Grant
+from app.services.planning import purchase
+
+
+class Consent(Grant):
+    expected_version: int = Field(strict=True,ge=1)
+
+
+class Decision(Payload):
+    expected_version: int = Field(ge=1)
+    version: int = Field(ge=1)
+    plan: str
+    action: Literal["save","submit","approve","return","cancel"]
+    quantities: dict[str,Annotated[int,Field(ge=0,le=999999)]] = Field(default_factory=dict,max_length=200)
+    note: str = Field(default="",max_length=300)
+
+
+def purchase_command(tid,body,token,user,action,execute):
+    with full.database() as db:
+        task = full.task_row(db,tid,True)
+        full.authorize(user,task["store_id"])
+        review = action in ("approve","return")
+        if (user.role!=("reviewer" if review else "operator") or
+                not review and user.name!=task["owner_name"]):
+            raise HTTPException(403,"无权执行此单据动作")
+        def apply():
+            if body.expected_version!=task["version"]:
+                raise HTTPException(409,"任务已更新，请刷新")
+            return execute(db,task)
+        return tasks.command(db,user,task["store_id"],tid+"/"+action,token,body.model_dump(mode="json"),apply)
+
+
+@router.post("/tasks/{tid}/grants", status_code=201)
+def grant(tid:str,body:Consent,token:Token,user:Identity,request:Request):
+    return purchase_command(tid,body,token,user,"grant",
+        lambda db,t: purchase.grant(db,t,user,body,request.state.duck_db_conn))
+
+
+@router.post("/tasks/{tid}/grants/{gid}/revoke")
+def revoke(tid:str,gid:str,body:Change,token:Token,user:Identity):
+    return purchase_command(tid,body,token,user,"revoke/"+gid,lambda db,t:purchase.revoke(db,t,gid))
+
+
+@router.post("/tasks/{tid}/plan")
+def decide(tid:str,body:Decision,token:Token,user:Identity,request:Request):
+    return purchase_command(tid,body,token,user,body.action,
+        lambda db,t: purchase.manual(db,t,user,body,request.state.duck_db_conn))

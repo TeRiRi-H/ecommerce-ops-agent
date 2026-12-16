@@ -57,7 +57,14 @@ def specification(body):
     if not state.period and not state.pending:
         state.pending = "period"
     # Store a canonical objective only. Never persist arbitrary user text.
+    draft = "create_draft" in body.requested_actions and body.mode != "read_only"
+    if (draft or body.skus) and "inventory" not in topics:
+        raise HTTPException(422,"补货委托需包含库存调查")
+    from app.services.ecommerce_seed import _STORE_PRODUCTS
+    if len(set(body.skus))!=len(body.skus) or set(body.skus)-{r[0] for r in _STORE_PRODUCTS[store]}:
+        raise HTTPException(422,"请核对本店 SKU，不能重复")
     return {"goal": " · ".join(LABELS[t] for t in topics), "topics": topics,
+            "draft":draft, "mode":body.mode, "skus":body.skus,
             "context": state.model_dump(), "skills": skill_catalog.pin(topics)}
 
 
@@ -115,6 +122,8 @@ def control(db, task, user, action, body):
     if body.expected_version != task["version"]:
         raise HTTPException(409, "任务版本已变更，请刷新")
     state = task["state"]
+    if task["result"].get("plan"):
+        raise HTTPException(409,"请在关联单据中处理")
     if action == "retry" and state in ("partial", "failed", "cancelled"):
         if db.execute("SELECT 1 FROM tasks WHERE space=%s AND retry_of=%s",
                       (full.space(), task["task_id"])).fetchone():
@@ -156,7 +165,11 @@ def detail(db, task, user):
     if user.role not in ("maintainer", "admin"):
         usage["attempts"] = [{k: item[k] for k in ("role","actual","requested","switch","error","attempt")}
                              for item in usage.get("attempts", [])]
-    return {**summary(task), "context": spec["context"], "actions": actions, "result": task["result"],
+    from app.services.planning.purchase import describe
+    extra = describe(db,task,user)
+    if extra:
+        actions = []
+    return {**summary(task), **extra, "mode":spec.get("mode","read_only"), "context": spec["context"], "actions": actions, "result": task["result"],
             "runs": runs, "usage": usage, "limits": models.limits(spec), "engine": spec["binding"]["engine"],
             "binding_version": spec["binding"]["version"]}
 
