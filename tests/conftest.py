@@ -49,7 +49,7 @@ def full_client(full_db):
     from app.services import full
     from server import app
 
-    with TestClient(app) as client:
+    with TestClient(app, client=(full_db.full_schema, 50000)) as client:
         tokens = {}
         for role in full.CAPABILITIES:
             full.provision(role, "integration-test", role, ["store_001"])
