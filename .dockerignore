@@ -59,6 +59,7 @@ Desktop.ini
 .git/
 .gitignore
 *.md
+!src/app/services/skills/**/*.md
 README*
 CHANGELOG*
 LICENSE*

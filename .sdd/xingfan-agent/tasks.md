@@ -88,7 +88,7 @@
 
 ### TASK-011 · 交付自研只读 ERP 沙箱和 MCP Client
 
-- [ ] 在拟建 erp-mcp/server.py 与 services/tools/erp.py 建立发现、Schema 核验、健康检查和只读供货查询。用固定店铺和版本装载合成供应商、条款、在途与到货记录。
+- [x] 在拟建 erp-mcp/server.py 与 services/tools/erp.py 建立发现、Schema 核验、健康检查和只读供货查询。用固定店铺和版本装载合成供应商、条款、在途与到货记录。
 - 追踪至 REQ-007、NFR-001 → DES-006 → PLAN-003，对应原任务 06。
 - 前置为 TASK-010。可与 TASK-013 并行。
 - 新增 tests/test_erp_integration.py，用真实客户端查部分收货与取消。禁用未登记工具和变更 Schema，断开服务应明确缺失字段、时间与受影响商品。
