@@ -2,11 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
-import SupplyImport from "@/features/supply/SupplyImport";
+import Review from "@/features/supply/Review";
+import SupplyImport, { commandKey } from "@/features/supply/SupplyImport";
 import { roles } from "./AgentSettings";
 import { Detail, Item, follow, request, RequestError } from "./client";
 
 const states: Record<string,string> = {
+  waiting_supply:"等待采购资料",waiting_submit:"等待运营送审",waiting_approval:"等待主管审批",
   queued: "排队中", running: "执行中", waiting_input: "等待补充", completed: "已完成",
   failed: "失败", partial: "部分完成", cancelled: "已取消", interrupted: "已中断",
 };
@@ -50,7 +52,7 @@ function RunView({task}: {task: Detail}) {
   </>;
 }
 
-export default function TaskCenter({store, full, canCreate}: {store:string; full:boolean; canCreate:boolean}) {
+export default function TaskCenter({store, full, canCreate, operator}: {store:string; full:boolean; canCreate:boolean; operator:boolean}) {
   const [list, setList] = useState<Item[]>([]);
   const [id, select] = useState(() => (full ? new URLSearchParams(location.search).get("task") || "" : "team"));
   const [task, update] = useState<Detail>();
@@ -101,7 +103,7 @@ export default function TaskCenter({store, full, canCreate}: {store:string; full
   async function submit(path: string, body: object) {
     lock(true); fail("");
     const signature = path + JSON.stringify(body);
-    if (signature !== pending.current.body) pending.current = {body:signature, key:crypto.randomUUID()};
+    if (signature !== pending.current.body) pending.current = {body:signature, key:commandKey()};
     try {
       const data = await request<Item>(path, undefined, body, pending.current.key);
       if (!active.current) return;
@@ -119,8 +121,17 @@ export default function TaskCenter({store, full, canCreate}: {store:string; full
     {canCreate && <SupplyImport store={store} reload={()=>refresh(v=>v+1)}/>}
     {canCreate && <form className="task-create sheet" onSubmit={e=>{
       e.preventDefault();
-      void submit("tasks", {store_id:store, goal:new FormData(e.currentTarget).get("goal")});
+      const data=new FormData(e.currentTarget);
+      const mode=data.get("mode") || "read_only";
+      const skus=String(data.get("skus")||"").trim().split(/[，, ]+/).filter(Boolean);
+      void submit("tasks", {store_id:store, goal:data.get("goal"),mode,skus,
+        requested_actions:mode==="read_only"?["investigate"]:["investigate","create_draft"]});
     }}><input required aria-label="调查目标" name="goal" maxLength={256} placeholder="例如，查近7天抖音成交、热销与库存"/>
+      {operator && <><select aria-label="执行模式" name="mode" defaultValue="read_only">
+        <option value="read_only">只读调查</option><option value="collaborative">协作建草稿</option>
+        <option value="authorized">建草稿后确认授权</option></select>
+        <input name="skus" aria-label="限定商品" placeholder="可选 SKU，如 P103"/>
+        <small>补货委托需填写库存目标。默认人工送审，授权须另行确认，最终由主管审批。</small></>}
       <button disabled={busy} className="primary">发起调查</button></form>}
     {error && <p className="task-warning" role="alert">{error}</p>}
     <div className="task-grid">
@@ -135,7 +146,8 @@ export default function TaskCenter({store, full, canCreate}: {store:string; full
       </div>
       <article className="sheet task-card" aria-label="任务详情">
         {task ? <><RunView task={task}/>
-          <div className="task-fields">{task.actions.map(a => <form key={a} onSubmit={e=>{
+          <Review key={task.task_id+task.version} task={task} busy={busy} send={submit}/>
+          <div className="task-fields">{task.actions.filter(a=>a!=="supply").map(a => <form key={a} onSubmit={e=>{
             e.preventDefault();
             void submit("tasks/"+task.task_id+"/"+a, {expected_version:task.version,...Object.fromEntries(new FormData(e.currentTarget))});
           }}>{a==="inputs" && <select aria-label="补充条件" name={task.context.pending}>

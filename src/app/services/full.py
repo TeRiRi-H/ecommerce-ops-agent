@@ -13,6 +13,8 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from app.config import get_settings
+from app.services.supply_schema import DDL as SUPPLY_DDL
+from app.services.planning.plan_schema import DDL as PLAN_DDL
 
 CAPABILITIES = {
     "operator": {"read", "create", "control"},
@@ -86,9 +88,6 @@ CREATE TABLE bindings (
  PRIMARY KEY(space,store_id,version)
 );
 """
-from app.services.supply_schema import DDL as SUPPLY_DDL
-
-from app.services.planning.plan_schema import DDL as PLAN_DDL
 
 MIGRATIONS = [DDL, SUPPLY_DDL, PLAN_DDL]
 

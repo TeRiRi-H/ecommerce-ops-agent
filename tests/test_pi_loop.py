@@ -179,3 +179,43 @@ def test_full_proposal(provider, monkeypatch):
     assert (result["name"], result["args"]) == PRODUCTS
     assert len(requests) == 1 and "private-123" not in str(result)
     assert requests[0]["tools"][0]["function"]["name"] == "products"
+
+
+@sdk
+def test_real_pi_and_mcp_review(full_client,provider,monkeypatch):
+    from datetime import datetime,timedelta,timezone
+    from app import worker
+    from app.services.runtime import supervisor,models
+    client, tokens = full_client
+    cfg, requests, replies = provider
+    monkeypatch.setenv("FULL_KEY_ERP",cfg["api_key"])
+    monkeypatch.setattr(get_settings(),"demo_mode_only",False)
+    monkeypatch.setattr(get_settings(),"full_models",{"deepseek":{
+        "model":cfg["model"],"base_url":cfg["base_url"],"credential":"FULL_KEY_ERP","enabled":True,
+        "verified":list(models.REQUIRED),"stores":["store_001"]}})
+    replies.append(("inventory",{}))
+    def post(path,key,body,role="operator"):
+        result = client.post(path,headers={**tokens[role],"Idempotency-Key":key},json=body)
+        assert result.is_success,result.text
+        return result.json()
+    t = post("/api/tasks","create",{"store_id":"store_001","mode":"authorized","skus":["P103"],
+             "goal":"近7天库存补货","requested_actions":["investigate","create_draft","submit"]})
+    path = "/api/tasks/"+t["task_id"]
+    def detail():
+        return client.get(path,headers=tokens["operator"]).json()
+    assert worker.once(supervisor.execute)
+    task=detail()
+    assert task["state"]=="waiting_submit" and task["engine"]=="pi",task["result"]
+    assert task["result"]["quote"]["items"]["P103"]["incoming"]==8
+    post(path+"/grants","confirm",{"expected_version":task["version"],"action":"submit","currency":"CNY",
+         "max_units_per_sku":1000,"max_amount_cents":10000000,"skus":["P103"],
+         "expires_at":(datetime.now(timezone.utc)+timedelta(hours=1)).isoformat()})
+    assert worker.once(supervisor.execute)
+    t=detail()
+    assert t["state"]=="waiting_approval",t["result"]
+    p=t["result"]["plan"]
+    post(path+"/plan","approve",{"expected_version":t["version"],"action":"approve",
+        "version":p["version"],"plan":p["plan"]},"reviewer")
+    assert worker.once(supervisor.execute)
+    assert detail()["state"]=="completed" and len(requests)==1
+    assert "fixture-only" not in str(detail())

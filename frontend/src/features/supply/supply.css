@@ -11,6 +11,10 @@
 .purchase-qty {color:#096653;font-size:16px}
 .supply-grid .loss,.purchase-review .loss,.purchase-import .loss {color:#ac3a18}
 .purchase-review {margin-top:18px}
-.purchase-review label {display:block}
+.purchase-review label {display:block;max-width:100%}
+.purchase-review summary {cursor:pointer;color:#264cae;margin-top:12px}
+.task-create small {flex-basis:100%;color:var(--sub);order:3}
+.task-create select {max-width:100%}
+.purchase-review button {margin:3px}
 .purchase-review input[type=number] {width:100px}
 @media(max-width:650px){.purchase-review,.purchase-panel,.purchase-import{padding:12px}}

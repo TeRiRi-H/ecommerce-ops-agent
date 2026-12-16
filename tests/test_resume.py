@@ -104,3 +104,53 @@ def test_modes_and_revocation(full_client):
                         {"expected_version":grant["version"]}).is_success
             assert not worker.once(execute)
             assert get(c,h,path)["state"]=="waiting_submit"
+
+
+def test_changed_source_rerun_and_existing_draft(full_client,monkeypatch):
+    from app.services.planning import ledger, purchase
+    c,h=full_client
+    path=start(c,h)
+    assert worker.once(execute)
+    first=get(c,h,path)
+    plan=first["result"]["plan"]
+    with full.database() as db:
+        task=full.task_row(db,first["task_id"])
+        assert recovery.finalize(db,task,{},None)[1]["plan"]==plan
+        assert receipts.lookup(db,task,"draft")==plan
+    conflict=start(c,h)
+    assert worker.once(execute)
+    assert get(c,h,conflict)["state"]=="partial"
+    with full.database() as db:
+        assert ledger.latest(db,"store_001")["version"]==1
+    assert send(c,h,path+"/plan",action(first,"submit")).is_success
+    pending=get(c,h,path,"reviewer")
+    monkeypatch.setattr(purchase,"stock_rows",lambda *_:[])
+    assert "P103" in get(c,h,path,"reviewer")["purchase"]["changes"][0]
+    assert send(c,h,path+"/plan",action(pending,"approve"),"reviewer").status_code==409
+    assert send(c,h,path+"/plan",action(pending,"return",note="库存已变"),"reviewer").is_success
+    assert get(c,h,path)["purchase"]["history"][1]["status"]=="pending"
+
+
+def test_missing_receipt_and_failed_commit(full_client,monkeypatch):
+    c,h=full_client
+    path=start(c,h)
+    assert worker.once(execute)
+    t=get(c,h,path)
+    assert send(c,h,path+"/grants",consent(t)).is_success
+    with full.database() as db:
+        job=tasks.claim(db)
+    def interrupted(*args):
+        raise RuntimeError("after debit before commit")
+    with monkeypatch.context() as patch:
+        patch.setattr(tasks,"transition",interrupted)
+        with pytest.raises(RuntimeError):
+            recovery.resume(job)
+    with full.database() as db:
+        assert receipts.total(db,job)==0
+        assert db.execute("SELECT count(*) AS n FROM revisions_plan").fetchone()["n"]==1
+        db.execute("UPDATE tasks SET expires=now()-interval '5 seconds'")
+        db.execute("DELETE FROM plan_actions WHERE action_key='draft'")
+    assert worker.once(execute)
+    paused=get(c,h,path)
+    assert paused["state"]=="waiting_submit" and "回执" in paused["result"]["gap"]
+    assert len(paused["purchase"]["history"])==1

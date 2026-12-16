@@ -154,6 +154,8 @@ def detail(db, task, user):
     if user.role == "admin" or user.role == "operator" and user.name == task["owner_name"]:
         if task["state"] not in TERMINAL:
             actions.append("cancel")
+        if task["state"]=="waiting_supply" and user.name==task["owner_name"] and user.role=="operator":
+            actions.append("supply")
         if task["state"] == "waiting_input":
             actions.append("inputs")
         if task["state"] in ("failed", "partial", "cancelled"):
@@ -203,5 +205,6 @@ def fenced(db, job):
 def check_owner(db, task):
     row = db.execute("""SELECT role, stores FROM identities WHERE space=%s AND name=%s FOR SHARE""",
                      (task["space"], task["owner_name"])).fetchone()
-    if not row or task["store_id"] not in row["stores"] or row["role"] not in ("admin", "operator"):
+    roles = ("operator",) if task["spec"].get("draft") else ("admin","operator")
+    if not row or task["store_id"] not in row["stores"] or row["role"] not in roles:
         raise PermissionError("委托权限已撤销")

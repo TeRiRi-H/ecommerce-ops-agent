@@ -8,11 +8,11 @@ export type Line = {sku:string; name:string; stock:number; safety:number; sales:
   cover:number|null; incoming:number|null; price:number|null; suggested:number|null; gap?:string;
   net:number|null; boxes:number; pack:number; minimum:number; supplier:string; arrival:number;
   lead:number; arrival_source:string; risk:boolean; excluded:{order:string;qty:number;reason:string}[]};
-export type Quote = {source:string; version:string; as_of:string; days:number; items:Record<string,Line>; gap?:string};
+export type Quote = {origin?:string; source:string; version:string; as_of:string; days:number; items:Record<string,Line>; gap?:string};
 
 export function Evidence({quote:q}:{quote:Quote}) {
   return <div className="supply-evidence">
-    <div className="source-tag">{q.source==="sandbox"?"ERP 模拟沙箱":"导入批次"} · {q.as_of} · {q.version.slice(0,12)} · 备货 {q.days} 天</div>
+    <div className="source-tag">{q.source==="sandbox"?"ERP 模拟沙箱":q.source==="manual"?"人工核实":"导入批次"} · {q.as_of} · {q.version.slice(0,12)} · 备货 {q.days} 天</div>
     {q.gap && <p className="loss">{q.gap}</p>}
     <div className="supply-grid">{Object.values(q.items).map(r=><article key={r.sku}>
       <strong>{r.sku}　{r.name}</strong>

@@ -61,11 +61,14 @@ def feed(store_id: str, user: Identity, state: str = "", cursor: int = Query(0, 
 
 
 @router.get("/tasks/{tid}")
-def detail(tid: str, user: Identity):
+def detail(tid: str, user: Identity, request: Request):
     with full.database() as db:
         task = full.task_row(db, tid, True)
         full.authorize(user, task["store_id"])
-        return tasks.detail(db, task, user)
+        result = tasks.detail(db, task, user)
+        if result.get("purchase"):
+            result["purchase"]["changes"] = purchase.differences(db, task, request.state.duck_db_conn)
+        return result
 
 
 def change(tid, body, token, user, action):
@@ -231,3 +234,16 @@ def revoke(tid:str,gid:str,body:Change,token:Token,user:Identity):
 def decide(tid:str,body:Decision,token:Token,user:Identity,request:Request):
     return purchase_command(tid,body,token,user,body.action,
         lambda db,t: purchase.manual(db,t,user,body,request.state.duck_db_conn))
+
+
+class Confirmation(Payload):
+    expected_version: int = Field(ge=1)
+    incoming: dict[str,Annotated[int,Field(ge=0,le=999999)]]
+    arrival: dict[str,str]
+    origin: str = Field(max_length=100)
+
+
+@router.post("/tasks/{tid}/supply")
+def supplement(tid:str,body:Confirmation,token:Token,user:Identity,request:Request):
+    return purchase_command(tid,body,token,user,"supply",
+        lambda db,t:purchase.supplement(db,t,user,body,request.state.duck_db_conn))

@@ -1,3 +1,5 @@
+import type { Purchase } from "@/features/supply/Review";
+import type { Quote } from "@/features/supply/QuotePanel";
 import { API_ROOT, authHeaders, checkSession } from "@/lib/api";
 
 export type Item = {
@@ -7,7 +9,8 @@ export type Item = {
 export type Detail = Item & {
   context: { channel: string; period?: string; pending?: string };
   actions: string[];
-  result: { answer?: string; gap?: string; stock_review?: {items?: {
+  purchase?: Purchase;
+  result: { quote?:Quote; summary?:string; spent?:number; answer?: string; gap?: string; stock_review?: {items?: {
     id:string; name:string; alert:boolean; stock:number; threshold:number;
   }[]} };
   engine: string; binding_version?: number;

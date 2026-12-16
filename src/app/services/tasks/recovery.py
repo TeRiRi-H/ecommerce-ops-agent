@@ -18,9 +18,13 @@ def auto_submit(db, task, conn):
     receipt = receipts.lookup(db,task,"submit/"+gid)
     if receipt:
         return "waiting_approval",{**result,"plan":receipt}
+    if not receipts.lookup(db,task,"draft"):
+        raise HTTPException(409,"草稿回执缺失，暂停送审核对")
     plan = purchase.current(db,task)
     grant = db.execute("""SELECT * FROM mandates WHERE space=%s AND store_id=%s AND task_id=%s
                           AND grant_id=%s FOR UPDATE""",(*full.key(task),gid)).fetchone()
+    if plan["version"]>1 and not receipts.lookup(db,task,"human/"+str(plan["version"])):
+        raise HTTPException(409,"修订回执未核实，暂停送审")
     if not grant or plan["status"] not in ("draft","returned"):
         return "waiting_submit",{**result,"gap":"未确认送审回执，暂停并核对"}
     terms = grant["terms"]

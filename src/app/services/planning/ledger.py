@@ -103,11 +103,13 @@ def manual(db, store, user, body, rows):
     return append(db,store,active,user.name,body.action,rows,quantities,body.note)
 
 
-def import_legacy(db, path, store):
+def import_legacy(db, path, store, source_space="accounts"):
     """Offline migration from an explicitly selected accounts database. Never copy demo sessions."""
+    if source_space not in ("accounts","full"):
+        raise ValueError("仅可迁移账号空间")
     with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True)) as old:
         old.row_factory = sqlite3.Row
-        for r in old.execute("""SELECT * FROM plan_events WHERE space='accounts' AND store=? ORDER BY seq""",(store,)):
+        for r in old.execute("""SELECT * FROM plan_events WHERE space=? AND store=? ORDER BY seq""",(source_space,store)):
             prior = db.execute("""SELECT * FROM revisions_plan WHERE space=%s AND store_id=%s AND plan=%s
                 AND version=%s""",(*scope(db,store),r["plan"],r["version"])).fetchone()
             rows,qty = json.loads(r["snapshot"]),json.loads(r["quantities"])

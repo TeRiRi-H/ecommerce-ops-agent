@@ -18,6 +18,7 @@ export default defineConfig({
       cwd: "..",
       command: python + " -m uvicorn server:app --host 127.0.0.1 --port 18343",
       env: {
+        FULL_DSN: process.env.XINGFAN_DELIVERY ? process.env.TEST_FULL_DSN! : "",
         PYTHONPATH: "src", ENVIRONMENT: "production", DEMO_MODE_ONLY: "true",
         OPENAI_API_KEY: "", WORKBENCH_MODE: "auto", CORS_ORIGINS: baseURL,
         DUCKDB_PATH: ":memory:", WORKBENCH_DB: "tmp/e2e-" + randomUUID() + ".sqlite3",

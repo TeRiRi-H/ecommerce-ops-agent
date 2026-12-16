@@ -195,7 +195,7 @@ export default function Home() {
                   dashboard={prompt?.fromDashboard
                     ? () => navigate("overview") : undefined}/>
               </div> : null}
-            {view === "tasks" && <TaskCenter store={selected} full={user.mode==="full"}
+            {view === "tasks" && <TaskCenter operator={user.role==="operator"} store={selected} full={user.mode==="full"}
               canCreate={user.mode==="full" && ["operator","admin"].includes(user.role)}/>}
             {view === "agents" && admin && <AgentSettings store={selected}/>}
             <Operations user={user} store={store} view={view==="tasks" || view==="agents" ? "ask" : view} navigate={navigate} focus={focus} />
