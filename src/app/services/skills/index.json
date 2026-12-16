@@ -1,0 +1,56 @@
+{
+  "investigation": {
+    "role": "supervisor",
+    "name": "规划与证据核验",
+    "tools": [],
+    "version": "1.1.0",
+    "when": "按目标委派数据、商品和库存调查"
+  },
+  "daily_report": {
+    "role": "supervisor",
+    "name": "经营日报",
+    "tools": [
+      "daily"
+    ],
+    "version": "1.1.0",
+    "when": "使用指定经营日生成日报"
+  },
+  "adhoc_query": {
+    "role": "analytics",
+    "name": "经营问数",
+    "tools": [
+      "sales",
+      "channels",
+      "members"
+    ],
+    "version": "1.1.0",
+    "when": "按约定时间和渠道提取实付数据"
+  },
+  "gmv_attribution": {
+    "role": "analytics",
+    "name": "波动归因",
+    "tools": [
+      "diagnose"
+    ],
+    "version": "1.1.0",
+    "when": "比较相邻七日，按渠道拆解变动并核对总额"
+  },
+  "product_rank": {
+    "role": "product",
+    "name": "热销商品排行",
+    "tools": [
+      "products"
+    ],
+    "version": "1.1.0",
+    "when": "按指定渠道和周期提取热销榜，保留商品 ID，销售额相同时按 ID 排序"
+  },
+  "inventory_alert": {
+    "role": "inventory",
+    "name": "低库存核验",
+    "tools": [
+      "inventory"
+    ],
+    "version": "1.1.0",
+    "when": "读取全店库存预警，等待按商品 ID 匹配候选"
+  }
+}
