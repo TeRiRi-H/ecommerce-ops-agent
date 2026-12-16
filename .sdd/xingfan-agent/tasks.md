@@ -123,7 +123,7 @@
 
 ### TASK-016 · 保证写入、回执、扣额和投递一致
 
-- [ ] 在单据服务、planning/receipts.py、tasks/recovery.py 与 Worker 中建立动作唯一键、检查点和租约校验。同事务提交单据、回执、额度与 outbox。
+- [x] 在单据服务、planning/receipts.py、tasks/recovery.py 与 Worker 中建立动作唯一键、检查点和租约校验。同事务提交单据、回执、额度与 outbox。
 - 追踪至 REQ-010、NFR-002、NFR-003、NFR-004 → DES-008 → PLAN-003，对应原任务 08。
 - 前置为 TASK-015。按前置顺序执行。
 - 新增 tests/test_resume.py。注入提交前失败、提交后丢回应、重复事件、双 Worker、模型切换与未知回执。回滚时无扣额，成功后恰一次，未知先核对。恢复不使用个人 Key。

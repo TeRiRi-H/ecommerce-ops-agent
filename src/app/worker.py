@@ -5,6 +5,9 @@ from redis import Redis, RedisError
 
 from app.config import get_settings
 from app.services import full, task_store as tasks
+from app.services.tasks import recovery
+from app.services.planning import receipts
+from fastapi import HTTPException
 
 
 def publish(rebuild=False):
@@ -30,18 +33,32 @@ def publish(rebuild=False):
 
 def once(execute):
     with full.database() as db:
+        receipts.deliver(db)
         job = tasks.claim(db)
     if not job:
         return False
     try:
+        if job["result"].get("plan"):
+            recovery.resume(job)
+            return True
+        prepared = None
         try:
             state, result = execute(job)
+            if state=="completed" and job["spec"].get("supply"):
+                prepared = recovery.prepare(job,result)
+        except HTTPException as exc:
+            state,result = "partial",{**result,"gap":exc.detail}
         except Exception:
             state, result = "failed", {"gap": "执行中断，请检查运行环境"}
         with full.database() as db:
             task = tasks.fenced(db, job)
             try:
                 tasks.check_owner(db, task)
+                if prepared:
+                    try:
+                        state,result = recovery.finalize(db,task,result,prepared)
+                    except HTTPException as exc:
+                        state,result = "partial",{**result,"gap":exc.detail}
             except PermissionError:
                 state, result = "failed", {"gap": "委托权限已撤销"}
             tasks.transition(db, task, state, result)
@@ -54,7 +71,15 @@ def serve(execute):
     full.migrate()
     publish(rebuild=True)
     while True:
-        if once(execute):
+        try:
+            worked = once(execute)
+        except Exception:
+            # An unacknowledged lease will expire. Rollback keeps all revisions and debits together.
+            import logging
+            logging.getLogger(__name__).error("任务提交中断，等待租约过期后核对回执")
+            time.sleep(2)
+            continue
+        if worked:
             continue
         wake = publish()
         if wake:

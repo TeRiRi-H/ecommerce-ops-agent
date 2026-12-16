@@ -124,6 +124,8 @@ def manual(db,task,user,body,conn):
     invalidate(db,task)
     receipt = ledger.append(db,task["store_id"],plan,user.name,action,plan["snapshot"],quantities,
                             body.note,plan["quote"],task["task_id"])
+    from app.services.planning import receipts
+    receipts.record(db,task,"human/"+str(receipt["version"]),receipt)
     state = {"save":"waiting_submit","submit":"waiting_approval","return":"waiting_submit",
              "approve":"queued","cancel":"cancelled"}[action]
     result = {**task["result"],"plan":receipt,"gap":""}

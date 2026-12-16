@@ -127,6 +127,6 @@ def test_role_visibility(full_client):
     assert worker.once(supervisor.execute)
     for role, headers in tokens.items():
         task = client.get(path, headers=headers).json()
-        assert task["usage"]["tools"] == 3 and len(task["runs"]) == 4
+        assert task["usage"]["tools"] == 4 and len(task["runs"]) == 4
         assert "text" not in task and "spec" not in task
         assert task["state"] == "completed"
