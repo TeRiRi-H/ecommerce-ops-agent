@@ -1,6 +1,6 @@
 import { createInterface } from "node:readline";
 import { runAgentLoop, type AgentTool, type StreamFn } from "@earendil-works/pi-agent-core";
-import { createInitialSystemMessage, type Model, type Tool } from "@earendil-works/pi-ai";
+import { normalizeContext, createInitialSystemMessage, type Model, type Tool } from "@earendil-works/pi-ai";
 import { streamSimple } from "@earendil-works/pi-ai/api/openai-completions";
 
 const lines = createInterface({ input: process.stdin, crlfDelay: Infinity });
@@ -14,7 +14,7 @@ async function read() {
 
 type Start = {
   run_id: string; question: string; system: string; tools: Tool[];
-  model: string; base_url: string; api_key: string;
+  single?: boolean; model: string; base_url: string; api_key: string;
 };
 
 async function run(start: Start) {
@@ -42,6 +42,23 @@ async function run(start: Start) {
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     compat: { supportsDeveloperRole: false, supportsStore: false },
   };
+  if (start.single) {
+    const reply = await streamSimple(model, normalizeContext({
+      systemPrompt: start.system, tools: start.tools,
+      messages: [{role: "user", content: start.question, timestamp: Date.now()}],
+    }), { apiKey: start.api_key, maxRetries: 0, timeoutMs: 45000, maxTokens: 512 }).result();
+    const calls = reply.content.filter(c => c.type === "toolCall");
+    const message = reply.errorMessage || "";
+    const error = reply.stopReason === "error" || reply.stopReason === "aborted"
+      ? /\b429\b|rate.limit/i.test(message) ? "rate_limit"
+      : /timeout|timed out/i.test(message) ? "timeout"
+      : /\b50[234]\b/.test(message) ? "unavailable" : "provider"
+      : calls.length !== 1 ? "invalid" : "";
+    send({error, name: calls[0]?.name, args: calls[0]?.arguments,
+      tokens: reply.usage.totalTokens || null, input: reply.usage.input || null,
+      output: reply.usage.output || null});
+    return;
+  }
   let round = 0;
   const call: StreamFn = async (_model, context, options) => {
     await request("model", String(++round));

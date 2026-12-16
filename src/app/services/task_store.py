@@ -39,6 +39,8 @@ def specification(body):
             or re.search(r"跨店|所有店|全部店|\b(select|update|delete|insert|drop)\b", body.goal, re.I)):
         raise HTTPException(422, "仅接受当前店铺的只读经营目标")
     state, topics = resolve(body.goal, store, None)
+    if "products" in topics and "inventory" in topics:
+        state.stock_review = True
     if not topics:
         raise HTTPException(422, "请指定成交、归因、热销或库存等调查目标")
     if "products" in topics and re.search("成交|销售额|gmv", body.goal, re.I) and "diagnose" not in topics:
@@ -49,6 +51,11 @@ def specification(body):
         setattr(state, field, value)
         if state.pending == field:
             state.pending = None
+    if ("diagnose" in topics and state.period not in (None, "近7天") or
+            "daily" in topics and state.period not in (None, "今天", "昨天")):
+        raise HTTPException(422, "请核对时间范围")
+    if not state.period and not state.pending:
+        state.pending = "period"
     # Store a canonical objective only. Never persist arbitrary user text.
     return {"goal": " · ".join(LABELS[t] for t in topics), "topics": topics,
             "context": state.model_dump(), "skills": skill_catalog.pin(topics)}
@@ -89,6 +96,9 @@ def create(db, user, store, spec, previous=None):
     tid = uuid4().hex
     budget = previous["budget_id"] if previous else tid
     if not previous:
+        from datetime import date
+        from app.services.runtime.models import snapshot
+        spec.update(binding=snapshot(db, store), as_of=date.today().isoformat())
         db.execute("INSERT INTO budgets VALUES (%s,%s,%s,'{}')", (full.space(), store, tid))
     task = db.execute("""INSERT INTO tasks(space,store_id,task_id,owner_name,state,spec,budget_id,retry_of)
         VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *""", (
@@ -114,9 +124,13 @@ def control(db, task, user, action, body):
         value = getattr(body, ctx["pending"], None)
         if not value:
             raise HTTPException(422, "需要补充指定条件")
+        if ctx["pending"] == "period" and (
+                ctx["topic"] == "diagnose" and value != "近7天" or
+                ctx["topic"] == "daily" and value not in ("今天", "昨天")):
+            raise HTTPException(422, "请核对时间范围")
         ctx[ctx["pending"]] = value
-        ctx["pending"] = None
-        transition(db, task, "queued")
+        ctx["pending"] = None if ctx["period"] else "period"
+        transition(db, task, "queued" if ctx["period"] else "waiting_input")
     else:
         raise HTTPException(409, "当前状态不支持此操作")
     return receipt(task)

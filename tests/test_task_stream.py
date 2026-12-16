@@ -43,7 +43,7 @@ def test_stream_replay_conflict_cancel(full_client):
 
 def test_rebuild_resume_and_inputs(full_client, full_db):
     client, tokens = full_client
-    task = submit(client, tokens, goal="这个渠道成交").json()
+    task = submit(client, tokens, goal="近7天这个渠道成交").json()
     assert task["state"] == "waiting_input"
     path = "/api/tasks/" + task["task_id"]
     response = client.post(path+"/inputs", json={"expected_version": 1, "channel": "抖音小店"},

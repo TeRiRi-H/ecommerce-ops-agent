@@ -64,3 +64,8 @@ def serve(execute):
             except RedisError:
                 pass
         time.sleep(2)
+
+
+if __name__ == "__main__":
+    from app.services.runtime.supervisor import execute
+    serve(execute)

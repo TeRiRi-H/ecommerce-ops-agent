@@ -72,7 +72,7 @@
 
 ### TASK-009 · 验证共享额度与角色模型切换
 
-- [ ] 以 tool_agent.py 为基线接入 runtime/models.py、runtime/supervisor.py 和角色配置界面。校验模型能力、店铺与硬额度，展示尝试和失败原因。
+- [x] 以 tool_agent.py 为基线接入 runtime/models.py、runtime/supervisor.py 和角色配置界面。校验模型能力、店铺与硬额度，展示尝试和失败原因。
 - 追踪至 REQ-004、REQ-006、NFR-002 → DES-004 → PLAN-002，对应原任务 04–05。
 - 前置为 TASK-006、TASK-007。可与 TASK-008 并行。
 - 新增 tests/test_supervisor.py。四角色共享默认绑定，新增库存覆盖只影响新任务。模拟限流、无备选、能力不足、凭据撤销和最后一份并发配额。仅合格备选接管，失败尝试计账。

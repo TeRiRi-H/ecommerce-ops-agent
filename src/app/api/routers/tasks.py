@@ -127,3 +127,28 @@ def events(tid: str, request: Request, user: Identity, after: int = Query(0, ge=
             return  # Reconnect will receive 401 / 403 / 410 before headers.
     return StreamingResponse(stream(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+
+class Binding(Payload):
+    expected_version: int = Field(ge=0)
+    default: str
+    roles: dict[str, str]
+    fallback: str | None = None
+
+
+@router.get("/agent-settings/{store}")
+def configuration(store: str, user: Identity):
+    from app.services.runtime import models
+    from app.services.skill_catalog import directory
+    full.authorize(user, store, "configure")
+    with full.database() as db:
+        return {**models.settings(db, store), "options": models.options(store), "skills": list(directory())}
+
+
+@router.post("/agent-settings/{store}")
+def bind(store: str, user: Identity, token: Token, body: Binding):
+    from app.services.runtime import models
+    full.authorize(user, store, "configure")
+    with full.database() as db:
+        return tasks.command(db, user, store, "binding", token, body.model_dump(),
+                             lambda: models.configure(db, store, body))

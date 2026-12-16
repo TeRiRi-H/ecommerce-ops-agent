@@ -164,3 +164,18 @@ def test_pi_sse_uses_server_binding(monkeypatch, provider):
     assert final["status"] == "success" and final["runtime_mode"] == "pi"
     assert final["stock_review"]["channel"] == "抖音小店"
     assert "fixture-only" not in response.text and "private-123" not in response.text
+
+
+@sdk
+def test_full_proposal(provider, monkeypatch):
+    from app.services.runtime.models import invoke
+    from app.services.tool_agent import TOOLS
+    cfg, requests, replies = provider
+    monkeypatch.setenv("FULL_KEY_TEST", cfg["api_key"])
+    replies.append(PRODUCTS)
+    result = invoke({**cfg, "credential": "FULL_KEY_TEST"},
+                    {"run_id":"demo", "system":"select one", "question":QUESTION,
+                     "tools":[t["function"] for t in TOOLS if t["function"]["name"] == "products"]})
+    assert (result["name"], result["args"]) == PRODUCTS
+    assert len(requests) == 1 and "private-123" not in str(result)
+    assert requests[0]["tools"][0]["function"]["name"] == "products"
