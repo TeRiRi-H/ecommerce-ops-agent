@@ -88,7 +88,9 @@ CREATE TABLE bindings (
 """
 from app.services.supply_schema import DDL as SUPPLY_DDL
 
-MIGRATIONS = [DDL, SUPPLY_DDL]
+from app.services.planning.plan_schema import DDL as PLAN_DDL
+
+MIGRATIONS = [DDL, SUPPLY_DDL, PLAN_DDL]
 
 
 def migrate():

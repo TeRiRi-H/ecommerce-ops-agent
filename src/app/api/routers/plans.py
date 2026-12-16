@@ -9,6 +9,8 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from app.config import get_settings
+from app.services import full
+from app.services.planning import ledger
 from app.services.accounts import Identity, connect, login, logout
 from app.services.diagnosis import INVENTORY_SQL
 from app.services.sql_guard import execute_guarded_duckdb_query
@@ -55,6 +57,9 @@ def history(db, scope, plan):
 @router.get("/plans/{store}")
 def plans(store: str, user: Identity, plan: str = ""):
     user.check(store)
+    if user.mode == "full":
+        with full.database() as db:
+            return ledger.book(db, store, plan)
     if user.mode == "preview":
         return {"recent": [], "events": []}
     scope = user.mode, store
@@ -89,27 +94,17 @@ async def change(store: str, body: Change, request: Request, user: Identity):
         if not result["ok"]:
             raise HTTPException(503, "库存复核失败，请稍后重试")
         rows = result["rows"]
+    if user.mode == "full":
+        with full.database() as db:
+            return ledger.manual(db, store, user, body, rows)
     with closing(connect(get_settings().workbench_db)) as db, db:
         db.execute("BEGIN IMMEDIATE")
         latest = db.execute("""SELECT * FROM plan_events WHERE space=? AND store=?
                                ORDER BY seq DESC LIMIT 1""", scope).fetchone()
         active = latest if latest and latest["status"] in OPEN else None
-        if ((body.plan, body.version) != ((active["plan"], active["version"]) if active else ("", 0))):
-            raise HTTPException(409, "补货单已发生变化，请刷新单据后重试")
-        if review:
-            if not active or active["status"] != "pending":
-                raise HTTPException(409, "只有待审批单据可以复核")
-            if active["actor"] == user.name:
-                raise HTTPException(403, "不能审批自己提交的单据")
-        elif active:
-            if active["status"] == "pending":
-                raise HTTPException(409, "审批期间不能修改单据")
-            owner = db.execute("SELECT actor FROM plan_events WHERE plan=? AND version=1",
-                               (active["plan"],)).fetchone()[0]
-            if owner != user.name:
-                raise HTTPException(403, "只有创建人能修改补货单")
-        elif body.action == "cancel":
-            raise HTTPException(409, "没有可作废的草稿")
+        owner = db.execute("SELECT actor FROM plan_events WHERE plan=? AND version=1",
+                           (active["plan"],)).fetchone()[0] if active else None
+        ledger.guard(active, owner, body, user.name)
 
         if review or body.action == "cancel":
             snapshot, quantities = active["snapshot"], active["quantities"]

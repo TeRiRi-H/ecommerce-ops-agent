@@ -102,7 +102,7 @@
 
 ### TASK-013 · 验证人工单据在 Full 的等价性
 
-- [ ] 基于 plans.py 的 change、accounts.py 的 plan_events 抽出共用业务服务。按计划演练修订、明细、授权、回执和待投递记录迁移，区分整表快照与任务命中子集。
+- [x] 基于 plans.py 的 change、accounts.py 的 plan_events 抽出共用业务服务。按计划演练修订、明细、授权、回执和待投递记录迁移，区分整表快照与任务命中子集。
 - 追踪至 REQ-009、REQ-010、NFR-003、NFR-004 → DES-007、DES-008 → PLAN-003，对应原任务 07–08。
 - 前置为 TASK-010。可与 TASK-011、TASK-012 并行。
 - 运行 python -m pytest -q tests/test_plans.py，并对隔离库执行相同状态序列。比较每版商品量、创建人、审批人、未结单和冲突。两人同版仅一人成功，人工草稿不被覆盖。
