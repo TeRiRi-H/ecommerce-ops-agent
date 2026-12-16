@@ -53,6 +53,9 @@ async def lifespan(
     app: FastAPI,
 ) -> AsyncIterator[AppState]:
     settings = get_settings()
+    if settings.full_dsn:
+        from app.services.full import migrate
+        migrate()
     initialize(settings.workbench_db)
 
     db_pool = None

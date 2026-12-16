@@ -71,6 +71,9 @@ def digest(token: str):
 
 
 def login(name: str, password: str):
+    if get_settings().full_dsn:
+        from app.services import full
+        return full.login(name, password)
     with closing(connect(get_settings().workbench_db)) as db, db:
         account = db.execute("SELECT * FROM accounts WHERE name=?", (name,)).fetchone()
         actual = password_hash(password, account["salt"] if account else bytes(16))
@@ -102,6 +105,9 @@ def session_id(request: Request):
 
 def current_user(request: Request):
     cfg = get_settings()
+    if cfg.full_dsn:
+        from app.services.full import identity
+        return identity(session_id(request))
     with closing(connect(cfg.workbench_db)) as db:
         if cfg.workbench_mode == "accounts" or db.execute("SELECT 1 FROM accounts LIMIT 1").fetchone():
             row = db.execute("""SELECT a.* FROM accounts a JOIN sessions s ON a.name=s.name
@@ -121,6 +127,11 @@ Identity = Annotated[User, Depends(current_user)]
 
 
 def logout(request: Request):
+    if get_settings().full_dsn:
+        from app.services.full import database, space
+        with database() as db:
+            db.execute("DELETE FROM auth_sessions WHERE space=%s AND digest=%s", (space(), session_id(request)))
+        return {"ok": True}
     with closing(connect(get_settings().workbench_db)) as db, db:
         db.execute("DELETE FROM sessions WHERE digest=?", (session_id(request),))
     return {"ok": True}

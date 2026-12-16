@@ -28,6 +28,10 @@ class Settings(BaseSettings):
     pi_enabled: bool = False
     duckdb_path: str = ":memory:"
     rate_limit_rpm: int = 30
+    full_dsn: str = ""
+    full_schema: str = Field(default="xingfan", pattern=r"^[a-z][a-z0-9_]{0,47}$")
+    full_space: str = "default"
+    full_redis_url: str = ""
     workbench_db: str = "data/workbench.sqlite3"
     workbench_mode: Literal["auto", "accounts"] = "auto"
 

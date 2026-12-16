@@ -51,7 +51,7 @@
 
 ### TASK-006 · 建立 Full 身份与持久任务底座
 
-- [ ] 从 server.py、lifespan.py、accounts.py 拆分 Full 连接和角色能力。新增任务、Run、事件、检查点、预算与 outbox 迁移和任务读写存储，保持 Demo SQLite 独立。
+- [x] 从 server.py、lifespan.py、accounts.py 拆分 Full 连接和角色能力。新增任务、Run、事件、检查点、预算与 outbox 迁移和任务读写存储，保持 Demo SQLite 独立。
 - 追踪至 REQ-005、NFR-001、NFR-003 → DES-005 → PLAN-002，对应原任务 05。
 - 前置为 TASK-005。可与 TASK-007 并行。
 - 验收时，对空库、重复初始化和失败迁移逐一检查。用两店和四角色请求他店详情与技术配置，拒绝越权，旧 /api 不变，不因配置 Full 而意外启用旧图服务。
