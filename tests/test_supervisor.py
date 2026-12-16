@@ -96,3 +96,37 @@ def test_binding_fallback_and_budget(full_client, profiles, monkeypatch, full_db
             return 0
     with ThreadPoolExecutor(2) as pool:
         assert sum(pool.map(last, range(2))) == 1
+
+
+def test_preview_is_ephemeral(monkeypatch):
+    from fastapi.testclient import TestClient
+    from app.config import get_settings
+    from server import app
+    monkeypatch.setattr(get_settings(), "environment", "production")
+    with TestClient(app, client=("preview-case", 50000)) as client:
+        assert client.get("/api/tasks?store_id=store_001").status_code == 403
+        assert client.post("/api/tasks", json={"store_id":"store_001", "goal":"近7天成交"},
+                           headers={"Idempotency-Key":"demo"}).status_code == 403
+        assert client.get("/api/agent-settings/store_001").status_code == 403
+        for scenario, size in [("team", 4), ("simple", 1)]:
+            t = client.get("/api/task-preview/store_001?scenario="+scenario).json()
+            assert t["state"] == "completed" and len(t["runs"]) == size
+            assert t["usage"]["models"] == 0 and t["actions"] == []
+
+
+def test_role_visibility(full_client):
+    client, tokens = full_client
+    tid = new(client, tokens)
+    path = "/api/tasks/" + tid
+    for role, headers in tokens.items():
+        task = client.get(path, headers=headers).json()
+        assert ("cancel" in task["actions"]) == (role in ("operator", "admin"))
+        if role in ("maintainer","reviewer"):
+            assert client.post(path+"/cancel", json={"expected_version":1},
+                               headers={**headers,"Idempotency-Key":"deny"}).status_code == 403
+    assert worker.once(supervisor.execute)
+    for role, headers in tokens.items():
+        task = client.get(path, headers=headers).json()
+        assert task["usage"]["tools"] == 3 and len(task["runs"]) == 4
+        assert "text" not in task and "spec" not in task
+        assert task["state"] == "completed"

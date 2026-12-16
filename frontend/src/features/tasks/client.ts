@@ -6,7 +6,17 @@ export type Item = {
 };
 export type Detail = Item & {
   context: { channel: string; period?: string; pending?: string };
-  actions: string[]; result: { answer?: string; gap?: string };
+  actions: string[];
+  result: { answer?: string; gap?: string; stock_review?: {items?: {
+    id:string; name:string; alert:boolean; stock:number; threshold:number;
+  }[]} };
+  engine: string; binding_version?: number;
+  runs: {run_id:string; role:string; state:string; parent_id?:string; resume_of?:string;
+    detail:{label?:string; rows?:number; gap?:string; version?:string}}[];
+  limits: {models:number; tools:number; tokens:number; children:number};
+  usage: {models?:number; tools?:number; tokens?:number; children?:number; unknown?:number;
+    attempts?:{attempt:number; role:string; switch:string; requested:string; actual:string;
+      error?:string; ms?:number; cost_micro?:number|null}[]};
 };
 
 export class RequestError extends Error {

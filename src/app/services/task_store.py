@@ -146,7 +146,16 @@ def detail(db, task, user):
             actions.append("inputs")
         if task["state"] in ("failed", "partial", "cancelled"):
             actions.append("retry")
-    return {**summary(task), "context": spec["context"], "actions": actions, "result": task["result"]}
+    from app.services.runtime import models
+    runs = db.execute("""SELECT run_id,parent_id,resume_of,role,state,detail FROM runs
+        WHERE space=%s AND store_id=%s AND task_id=%s ORDER BY started""", full.key(task)).fetchall()
+    usage = models.ledger(db, task)
+    if user.role not in ("maintainer", "admin"):
+        usage["attempts"] = [{k: item[k] for k in ("role","actual","requested","switch","error","attempt")}
+                             for item in usage.get("attempts", [])]
+    return {**summary(task), "context": spec["context"], "actions": actions, "result": task["result"],
+            "runs": runs, "usage": usage, "limits": models.limits(spec), "engine": spec["binding"]["engine"],
+            "binding_version": spec["binding"]["version"]}
 
 
 def claim(db):

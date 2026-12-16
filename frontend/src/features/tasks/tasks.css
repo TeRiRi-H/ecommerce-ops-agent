@@ -1,0 +1,49 @@
+.task-page {max-width:1180px;margin:auto;padding:30px clamp(16px,3vw,44px);overflow-wrap:anywhere}
+.task-grid {display:grid;grid-template-columns:minmax(215px,27%) minmax(0,1fr);gap:20px;align-items:start}
+.task-list {overflow:hidden}
+.task-list h3,.task-list>p {padding:17px 20px}
+.task-list button {border-top:1px solid var(--hair);display:block;width:100%;padding:16px 20px;text-align:left;font-weight:600}
+.task-list button:hover,.task-list button[aria-pressed=true] {background:#eff4ff;color:#274fc6;box-shadow:inset 3px 0 var(--blue)}
+.task-list button span,.task-role p,.task-card li p,.task-card>p {display:block;font-size:13px;color:var(--sub);margin-top:5px;font-weight:400}
+.task-card {padding:clamp(18px,2.5vw,32px)}
+.task-card h2 {font-size:21px;font-weight:680;margin:16px 0}
+.task-card h3:not(:first-child) {margin-top:24px}
+.task-heading,.task-fields,.task-create,.task-role,.task-stock>div,.task-card li {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.task-heading,.task-card li>span:last-child {color:var(--sub);font-size:13px}
+.task-heading>span:last-child,.task-card li>span:last-child,.task-role select,.task-stock strong {margin-left:auto}
+.task-badge {background:#edf2fa;color:#30569d;padding:4px 10px;border-radius:6px;font-weight:600}
+.task-badge.completed {background:#ddf7ee;color:var(--sea)}
+.task-page .task-warning,.task-badge.failed {color:#91390d;background:#fff2e4;padding:10px;border-radius:8px;margin-bottom:12px}
+.task-answer {padding:16px 18px;background:#f3f7fc;border-radius:10px;line-height:1.8;max-height:300px;overflow:auto}
+.task-answer p+p {margin-top:10px}
+.task-stock {margin-top:12px}
+.task-stock summary {cursor:pointer;color:var(--blue)}
+.task-stock>div,.task-card li,.task-role,.task-attempt {padding:12px 0;border-bottom:1px solid var(--hair)}
+.task-child {margin-left:22px;position:relative}
+.task-child:before {content:"";position:absolute;left:-19px;top:-15%;height:65%;width:13px;border:solid #c7d4e6;border-width:0 0 1px 1px;border-radius:0 0 0 5px}
+.run-dot {width:8px;height:8px;border-radius:50%;background:var(--blue)}
+.task-child .run-dot {background:#148573}
+.task-meters {display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}
+.task-meters div {background:#f5f8fb;padding:12px;border-radius:9px}
+.task-meters span {display:block;color:var(--sub);font-size:12px}
+.task-meters strong {font-size:17px}
+.task-fields:not(:empty),.task-role+.primary {margin-top:20px}
+.task-create {padding:14px;margin-bottom:16px}
+.task-create input {flex:1;min-width:140px;padding:9px}
+.task-page select,.task-page button:not(.primary,.task-list button) {background:white;border:1px solid #cbd6e4;border-radius:7px;padding:8px 12px}
+.task-page select {margin:4px 8px}
+.task-page .primary {background:var(--blue);color:white;padding:10px 16px;border-radius:8px}
+@media(max-width:900px){
+  .task-grid {grid-template-columns:minmax(0,1fr);gap:12px}
+  .task-list {max-height:225px;overflow-y:auto}
+  .task-list button,.task-list h3 {padding:10px 16px}
+  .task-heading {gap:6px}
+  .task-card h2 {font-size:18px}
+  .task-role select {margin-left:0}
+  .task-meters div {padding:8px}
+  .task-meters strong {font-size:14px}
+}
+@media(max-width:780px){
+  .rail nav {overflow-x:auto;gap:10px}
+  .rail nav button {white-space:nowrap;flex-shrink:0}
+}

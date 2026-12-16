@@ -38,9 +38,9 @@ class Change(Scope):
 
 @router.post("/tasks", status_code=202)
 def create_task(body: Create, token: Token, user: Identity, background: BackgroundTasks):
+    full.authorize(user, body.store_id, "create")
     from app.worker import publish
     background.add_task(publish)
-    full.authorize(user, body.store_id, "create")
     with full.database() as db:
         return tasks.command(db, user, body.store_id, "create", token, body.model_dump(),
             lambda: tasks.create(db, user, body.store_id, tasks.specification(body)))
@@ -152,3 +152,30 @@ def bind(store: str, user: Identity, token: Token, body: Binding):
     with full.database() as db:
         return tasks.command(db, user, store, "binding", token, body.model_dump(),
                              lambda: models.configure(db, store, body))
+
+
+@router.get("/task-preview/{store}")
+def preview(store: str, user: Identity, request: Request, scenario: Literal["simple", "team"] = "team"):
+    """A fresh read-only investigation on the same sandbox as the dashboard."""
+    from app.services.runtime import models, supervisor
+    user.check(store)
+    if user.mode == "full":
+        raise HTTPException(403, "请从任务中心发起调查")
+    goal = "近7天抖音成交、热销与库存" if scenario == "team" else "近7天抖音成交"
+    spec = tasks.specification(Create(store_id=store, goal=goal))
+    conn = request.state.duck_db_conn
+    topics = spec["topics"]
+    if len(topics) > 1:
+        supervisor.delegate("supervisor", 0, topics)
+    pairs = [supervisor.collect(conn, spec, topic) for topic in topics]
+    runs = [r for _, r in pairs]
+    # Concurrent previews must not overwrite another thread's active result.
+    with conn.cursor() as verification:
+        state, result = supervisor.report(verification, spec, [d for d, _ in pairs if d], runs)
+    if len(topics) > 1:
+        runs = [{"role":"supervisor", "state":state, "detail":{"label":"汇总核验"}}, *runs]
+    return {"task_id":scenario, "goal":spec["goal"], "context":spec["context"], "state":state,
+            "store_id":store, "actions":[], "result":result, "version":1, "last_seq":0,
+            "engine":"rules", "limits":models.limits(spec),
+            "usage":{"tools":len(topics), "models":0, "children":len(runs)-1},
+            "runs":[{**r, "run_id":str(i), "parent_id":"0" if i else None} for i,r in enumerate(runs)]}

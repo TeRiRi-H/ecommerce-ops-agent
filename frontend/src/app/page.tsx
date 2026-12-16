@@ -9,10 +9,15 @@ import EvalDrawer from "@/components/EvalDrawer";
 import LlmConfigModal from "@/components/LlmConfigModal";
 import SchemaViewer from "@/components/SchemaViewer";
 import Operations from "@/components/Operations";
+import TaskCenter from "@/features/tasks/TaskCenter";
+import AgentSettings from "@/features/tasks/AgentSettings";
 import "./workspace.css";
+import "@/features/tasks/tasks.css";
 
 const pages = {
   ask: ["智能工作台", "M4 4h16v13H9l-5 4zM8 9h8m-8 4h5"],
+  tasks: ["任务中心", "M4 3h16v18H4zM7 8l1 1 2-2m3 1h4M7 14l1 1 2-2m3 1h4"],
+  agents: ["Agent 管理", "M12 3v4M4 7h16v12H4zM9 12v2m6-2v2"],
   overview: ["经营概览", "M3 19V5M3 19h18M6 14l5-5 4 3 6-8"],
   stock: ["补货计划", "M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10M8 5l9 4"],
   daily: ["经营日报", "M5 3h10l4 4v14H5zM9 8h3m-3 4h6m-6 4h6"],
@@ -103,7 +108,12 @@ export default function Home() {
       setUser(data.user);
       setPi(Boolean(health.pi_enabled) && data.user.mode !== "preview");
       setStores(data.stores);
-      setSelected(data.default_store_id);
+      const query = new URLSearchParams(location.search);
+      const target = query.get("store");
+      setSelected(data.stores.find(s => s.store_id === target)?.store_id || data.default_store_id);
+      if (query.get("view") === "tasks") setView("tasks");
+      if (query.get("view") === "agents" && data.user.mode === "full"
+        && ["admin","maintainer"].includes(data.user.role)) setView("agents");
       if (health.server_llm_configured && data.user.mode !== "preview") setServerModel(health.default_model);
     }).catch(() => setError(true));
     return () => window.removeEventListener("login-required", requireLogin);
@@ -112,10 +122,12 @@ export default function Home() {
   if (locked) return <Login/>;
 
   const store = stores.find(s => s.store_id === selected);
+  const admin = user?.mode === "full" && ["admin","maintainer"].includes(user.role);
   const navigate = (next: View, product = "") => {
     if (view === "overview") dashboardScroll.current = window.scrollY;
     setPrompt(next === "ask" && product ? { prompt: product, fromDashboard: view === "overview" } : null);
     setFocus(next === "stock" ? product : "");
+    window.history.replaceState(null, "", next === "tasks" || next === "agents" ? "?view="+next+"&store="+selected : location.pathname);
     setView(next);
   };
   const model = !settings.forceDemo && (settings.apiKey.trim() ? settings.model : serverModel);
@@ -128,7 +140,7 @@ export default function Home() {
         </svg>
         星帆<span>经营工作台</span>
       </div>
-      <nav>{(Object.keys(pages) as View[]).map(id =>
+      <nav>{(Object.keys(pages) as View[]).filter(k => k !== "agents" || admin).map(id =>
         <button key={id} aria-current={view === id ? "page" : undefined} onClick={() => navigate(id)}>
           <svg width="19" height="19" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.7" fill="none" strokeLinejoin="round" strokeLinecap="round">
             <path d={pages[id][1]}/>
@@ -144,6 +156,7 @@ export default function Home() {
       <header className="storebar">
         <select aria-label="切换模拟店铺" value={selected} onChange={e => {
           dashboardScroll.current = 0;
+          window.history.replaceState(null, "", view === "tasks" || view === "agents" ? "?view="+view+"&store="+e.target.value : location.pathname);
           setSelected(e.target.value);
           setPrompt(null);
           setFocus("");
@@ -160,13 +173,13 @@ export default function Home() {
             navigate("stock");
           }}>
           <option value="operator">演示运营</option><option value="reviewer">演示主管</option>
-        </select> : user?.mode === "accounts" ? <button className="identity" onClick={async () => {
+        </select> : user?.mode === "accounts" || user?.mode === "full" ? <button className="identity" onClick={async () => {
           try {
             await getJson("/api/session", undefined, "DELETE");
             sessionStorage.removeItem("workbenchSession");
             location.reload();
           } catch { setSessionError("退出失败，请重试"); }
-        }}>{user.name} · {user.role === "operator" ? "运营" : "主管"} / 退出</button> : null}
+        }}>{user.name} · {({operator:"运营",reviewer:"主管",admin:"管理员",maintainer:"维护者",viewer:"访客"})[user.role]} / 退出</button> : null}
         {sessionError && <small role="alert">{sessionError}</small>}
         {user?.mode === "preview" ? <small className="ml-auto">只读预览</small> :
           <button onClick={() => setModal("model")}>{model ? "问数模型 · " + model : "免 Key 模式"}</button>}
@@ -182,7 +195,10 @@ export default function Home() {
                   dashboard={prompt?.fromDashboard
                     ? () => navigate("overview") : undefined}/>
               </div> : null}
-            <Operations user={user} store={store} view={view} navigate={navigate} focus={focus} />
+            {view === "tasks" && <TaskCenter store={selected} full={user.mode==="full"}
+              canCreate={user.mode==="full" && ["operator","admin"].includes(user.role)}/>}
+            {view === "agents" && admin && <AgentSettings store={selected}/>}
+            <Operations user={user} store={store} view={view==="tasks" || view==="agents" ? "ask" : view} navigate={navigate} focus={focus} />
           </div>}
     </main>
     <EvalDrawer open={modal === "eval"} onClose={() => setModal("")}/>
