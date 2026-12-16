@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
+import SupplyImport from "@/features/supply/SupplyImport";
 import { roles } from "./AgentSettings";
 import { Detail, Item, follow, request, RequestError } from "./client";
 
@@ -115,6 +116,7 @@ export default function TaskCenter({store, full, canCreate}: {store:string; full
     <div className="page-title"><div><h2>任务中心</h2>
       <p>{full ? "查看本店调查进度、执行依据与用量。" : "模拟店铺 · 只读演示，使用当前数据计算，不保存个人历史。"}</p></div>
       <button onClick={()=>open(id)}>刷新</button></div>
+    {canCreate && <SupplyImport store={store} reload={()=>refresh(v=>v+1)}/>}
     {canCreate && <form className="task-create sheet" onSubmit={e=>{
       e.preventDefault();
       void submit("tasks", {store_id:store, goal:new FormData(e.currentTarget).get("goal")});

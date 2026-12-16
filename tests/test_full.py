@@ -9,11 +9,12 @@ from app.services.accounts import digest
 def test_atomic_migrations(full_db, monkeypatch):
     full.migrate()
     assert full_db.db is None
-    monkeypatch.setattr(full, "MIGRATIONS", [full.DDL, "CREATE TABLE probe (id int); SELECT 1/0"])
+    versions = len(full.MIGRATIONS)
+    monkeypatch.setattr(full, "MIGRATIONS", [*full.MIGRATIONS, "CREATE TABLE probe (id int); SELECT 1/0"])
     with pytest.raises(psycopg.errors.DivisionByZero):
         full.migrate()
     with full.database() as db:
-        assert db.execute("SELECT version FROM revisions").fetchall() == [{"version": 1}]
+        assert db.execute("SELECT max(version) AS n FROM revisions").fetchone()["n"] == versions
         assert db.execute("SELECT to_regclass('probe') AS t").fetchone()["t"] is None
 
 

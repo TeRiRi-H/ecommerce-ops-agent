@@ -98,7 +98,10 @@ def create(db, user, store, spec, previous=None):
     if not previous:
         from datetime import date
         from app.services.runtime.models import snapshot
+        from app.services.supply import current
         spec.update(binding=snapshot(db, store), as_of=date.today().isoformat())
+        if "inventory" in spec["topics"]:
+            spec["supply"] = current(db, store, spec["as_of"])
         db.execute("INSERT INTO budgets VALUES (%s,%s,%s,'{}')", (full.space(), store, tid))
     task = db.execute("""INSERT INTO tasks(space,store_id,task_id,owner_name,state,spec,budget_id,retry_of)
         VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *""", (

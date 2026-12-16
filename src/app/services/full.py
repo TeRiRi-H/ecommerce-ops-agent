@@ -86,7 +86,9 @@ CREATE TABLE bindings (
  PRIMARY KEY(space,store_id,version)
 );
 """
-MIGRATIONS = [DDL]
+from app.services.supply_schema import DDL as SUPPLY_DDL
+
+MIGRATIONS = [DDL, SUPPLY_DDL]
 
 
 def migrate():
