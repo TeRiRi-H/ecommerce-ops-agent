@@ -65,7 +65,7 @@
 
 ### TASK-008 · 实现受限任务命令、领取和事件续读
 
-- [ ] 在拟建 api/routers/tasks.py、worker.py 和 frontend/src/features/tasks 下提供任务列表、详情、输入、取消、重试和事件订阅。按版本写入，按租约领取，队列可重建。
+- [x] 在拟建 api/routers/tasks.py、worker.py 和 frontend/src/features/tasks 下提供任务列表、详情、输入、取消、重试和事件订阅。按版本写入，按租约领取，队列可重建。
 - 追踪至 REQ-005、NFR-001、NFR-003 → DES-005 → PLAN-002，对应原任务 05。
 - 前置为 TASK-006。可与 TASK-009 并行。
 - 新增 tests/test_task_stream.py，重复订阅 after=16 均从 17 起，测试 410 补读、403 停止、取消后迟到结果和 Redis 清空。无重复运行，重建队列后未完成任务可继续。
