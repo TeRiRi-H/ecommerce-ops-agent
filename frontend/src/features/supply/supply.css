@@ -1,0 +1,16 @@
+.purchase-panel,.purchase-import,.purchase-review {margin:0 0 18px;background:white;border:1px solid var(--hair);border-radius:14px;padding:18px 22px;overflow-wrap:anywhere}
+.purchase-panel .task-fields {margin-top:0}
+.purchase-panel h3 {margin-right:auto}
+.purchase-import summary {cursor:pointer;font-weight:600;color:#264cae}
+.purchase-import form,.purchase-review form {display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-block:10px}
+.purchase-import input,.purchase-review input,.purchase-review textarea,.purchase-panel select,.purchase-import button {min-width:0;max-width:100%;background:white;border:1px solid #c9d5e6;padding:7px 10px;border-radius:7px;margin:4px}
+.supply-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:12px}
+.supply-grid article {padding:14px;background:#f4f7fc;border-radius:10px;line-height:1.8}
+.supply-grid p,.purchase-import p,.purchase-review p,.source-tag {font-size:13px;color:#536783;margin:4px 0}
+.source-tag {margin:10px 0}
+.purchase-qty {color:#096653;font-size:16px}
+.supply-grid .loss,.purchase-review .loss,.purchase-import .loss {color:#ac3a18}
+.purchase-review {margin-top:18px}
+.purchase-review label {display:block}
+.purchase-review input[type=number] {width:100px}
+@media(max-width:650px){.purchase-review,.purchase-panel,.purchase-import{padding:12px}}

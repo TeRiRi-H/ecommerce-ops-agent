@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import QuotePanel from "@/features/supply/QuotePanel";
 import { getJson } from "@/lib/api";
 import { Stock, User } from "@/lib/types";
 
 const labels = { draft: "草稿", pending: "待审批", returned: "已退回", approved: "已通过", cancelled: "已作废" };
 type Summary = { plan: string; status: keyof typeof labels; created: string };
 type Revision = Summary & {
-  version: number; actor: string; note: string; snapshot: Stock[]; quantities: Record<string, number>;
+  task_id?: string; version: number; actor: string; note: string; snapshot: Stock[]; quantities: Record<string, number>;
 };
 type Book = { recent: Summary[]; events: Revision[] };
 type Props = {
@@ -59,8 +60,8 @@ function Editor({user, id, rows: live, focus, download, refresh, url, book, open
   const closed = current?.status === "approved" || current?.status === "cancelled";
   const pending = current?.status === "pending";
   const owner = book.events.at(-1)?.actor;
-  const operator = user.role === "operator" && (!owner || owner === user.name) && !closed && !pending && index === 0;
-  const review = user.role === "reviewer" && pending && index === 0;
+  const operator = !current?.task_id && user.role === "operator" && (!owner || owner === user.name) && !closed && !pending && index === 0;
+  const review = !current?.task_id && user.role === "reviewer" && pending && index === 0;
   const stale = !!rev && !closed && !sameStock(rev.snapshot, live) && !updated;
   const editable = operator && !stale;
   const rows = rev && !updated ? rev.snapshot : live;
@@ -117,6 +118,9 @@ function Editor({user, id, rows: live, focus, download, refresh, url, book, open
       <button className="secondary" disabled={busy} onClick={() => { if (leave()) refresh(); }}>刷新单据</button>
       {closed && <button className="primary" onClick={() => open("")}>返回当前计划</button>}
     </div>
+    {current?.task_id && <div className="plan-warning"><a href={"?view=tasks&store="+id+"&task="+current.task_id}>打开关联任务，复核数量与审批记录 →</a></div>}
+    {!rev ? <QuotePanel store={id} apply={editable || user.mode==="preview" ? items=>{edit(items);mark(false);} : undefined}/> :
+      !current?.task_id && <p className="note">历史人工单据 · 采购来源未绑定，原始建议未扣在途。</p>}
     <section className="sheet product-sheet plan-table">
       <div className="table-head">
         <span className={"plan-tag " + rev?.status}>{rev ? labels[rev.status] : "库存建议"}</span>
@@ -134,7 +138,7 @@ function Editor({user, id, rows: live, focus, download, refresh, url, book, open
       {updated && <p className="plan-warning">已加载最新商品清单。请复核保留数量和新增商品后重新保存。</p>}
       {current?.status === "returned" && !index && <div className="plan-warning">退回原因　{current.note}</div>}
       <div className="table-wrap"><table>
-        <thead><tr>{["商品 / SKU", "现货", "安全库存", "近 7 日销量", "可售天数", "建议量", "复核数量"].map(h => <th key={h}>{h}</th>)}</tr></thead>
+        <thead><tr>{["商品 / SKU", "现货", "安全库存", "近 7 日销量", "可售天数", "原始建议（3 天）", "复核数量"].map(h => <th key={h}>{h}</th>)}</tr></thead>
         <tbody>{rows.map(r => <tr key={r.商品ID} className={r.商品ID === focus ? "focused" : ""}>
           <td>{r.商品名称}<small>{r.商品ID}{r.商品ID === focus ? " · 来自渠道明细" : ""}</small></td>
           <td>{r.当前库存}</td><td>{r.安全阈值}</td><td>{r.七日销量}</td>

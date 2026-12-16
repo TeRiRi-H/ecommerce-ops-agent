@@ -1,7 +1,7 @@
 import json
 from datetime import date
 
-from fastapi import APIRouter, Form, HTTPException, UploadFile, Response
+from fastapi import APIRouter, Request, Query, Form, HTTPException, UploadFile, Response
 from pydantic import BaseModel, ConfigDict
 
 from app.services import full, supply
@@ -46,3 +46,18 @@ def activate(store: str, user: Identity, token: Token, body: Activation):
     with full.database() as db:
         return command(db,user,store,"activate",token,body.model_dump(),
                        lambda: supply.activate(db,store,user,body.version,body.previous))
+
+
+@router.get("/{store}/quote")
+def quote_for_store(store: str, request: Request, user: Identity, days: int = Query(7, ge=1, le=90)):
+    from app.services.planning.quote import quote, stock_rows
+    from app.services.tools.erp import sandbox
+    user.check(store)
+    today = date.today().isoformat()
+    if user.mode=="full":
+        with full.database() as db:
+            source = supply.current(db,store,today)
+    else:
+        source = sandbox(store,today)
+    rows = stock_rows(request.state.duck_db_conn,store)
+    return quote(rows,source,days)
