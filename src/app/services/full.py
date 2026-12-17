@@ -13,6 +13,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from app.config import get_settings
+from app.infrastructure.event_schema import DDL as EVENT_DDL
 from app.services.supply_schema import DDL as SUPPLY_DDL
 from app.services.planning.plan_schema import DDL as PLAN_DDL
 
@@ -89,7 +90,7 @@ CREATE TABLE bindings (
 );
 """
 
-MIGRATIONS = [DDL, SUPPLY_DDL, PLAN_DDL]
+MIGRATIONS = [DDL, SUPPLY_DDL, PLAN_DDL, EVENT_DDL]
 
 
 def migrate():

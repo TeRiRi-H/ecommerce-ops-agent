@@ -157,7 +157,7 @@
 
 ### TASK-031 · 分离领域事件与任务唤醒
 
-- [ ] 以 full.MIGRATIONS 追加领域投递、收件和死信表，建立 Topic 投递器、索引与通知订阅者、授权重放入口。保持 worker.publish 原行为。
+- [x] 以 full.MIGRATIONS 追加领域投递、收件和死信表，建立 Topic 投递器、索引与通知订阅者、授权重放入口。保持 worker.publish 原行为。
 - 追踪至 REQ-016、NFR-003、NFR-005 → DES-013 → PLAN-004。
 - 前置为 TASK-030。可与 TASK-032 并行。
 - 验收时，注入无路由、确认丢失、消费者提交后退出、乱序及非法版本。恢复后相同事实各订阅者只生效一次，死信可查可重放。跑 tests/test_task_stream.py 与 tests/test_resume.py。
