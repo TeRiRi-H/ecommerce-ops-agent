@@ -210,3 +210,21 @@ def check_owner(db, task):
     roles = ("operator",) if task["spec"].get("draft") else ("admin","operator")
     if not row or task["store_id"] not in row["stores"] or row["role"] not in roles:
         raise PermissionError("委托权限已撤销")
+
+
+def task_memory(db, store: str, task_id: str) -> dict:
+    """Only canonical goals and evidence references. Never inject old stock or quantities."""
+    scope = full.space(), store
+    working = None
+    if task_id:
+        task = full.task_row(db, task_id)
+        if task["store_id"] != store:
+            raise HTTPException(404, "任务不存在")
+        if task["state"] not in TERMINAL:
+            steps = db.execute("""SELECT step FROM checkpoints WHERE space=%s AND store_id=%s
+                AND task_id=%s ORDER BY step""", (*scope,task_id)).fetchall()
+            working = {**summary(task), "steps": [r["step"] for r in steps]}
+    history = db.execute("""SELECT task_id,version,state,created,spec->>'goal' goal,last_seq
+        FROM tasks WHERE space=%s AND store_id=%s AND state IN ('completed','partial')
+        ORDER BY created DESC LIMIT 5""", scope).fetchall()
+    return {"working": working, "history": history}
