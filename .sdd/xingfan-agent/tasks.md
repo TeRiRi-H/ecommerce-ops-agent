@@ -150,7 +150,7 @@
 
 ### TASK-030 · 冻结运行契约与迁移演练
 
-- [ ] 对照 full.py、worker.py、docker-compose.yml 和 CI，交付 docs/v1.3.md 的进程、拟建模块、配置、端口、依赖锁、主题、桶、权限和测试路径表。用隔离副本验证 pgvector、Redis、RabbitMQ、MinIO、调度与 OTel 测试接收端。
+- [x] 对照 full.py、worker.py、docker-compose.yml 和 CI，交付 docs/v1.3.md 的进程、拟建模块、配置、端口、依赖锁、主题、桶、权限和测试路径表。用隔离副本验证 pgvector、Redis、RabbitMQ、MinIO、调度与 OTel 测试接收端。
 - 追踪至 REQ-016、REQ-017、REQ-018、NFR-001、NFR-003、NFR-005、NFR-007 → DES-013、DES-014、DES-015 → PLAN-004。
 - 前置为 TASK-017。按前置顺序执行。
 - 验收时，在空库和 v1.2 副本各启动两次，记录扩展与健康状态。用旧程序读取新 revisions 应拒绝，兼容制品可读，Demo 断开所有新增依赖仍能问数。

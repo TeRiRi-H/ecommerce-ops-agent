@@ -35,6 +35,14 @@ class Settings(BaseSettings):
     full_schema: str = Field(default="xingfan", pattern=r"^[a-z][a-z0-9_]{0,47}$")
     full_space: str = "default"
     full_redis_url: str = ""
+    knowledge_enabled: bool = True
+    knowledge_amqp: str = ""
+    knowledge_endpoint: str = ""
+    knowledge_access: str = ""
+    knowledge_secret: str = ""
+    knowledge_tls: bool = True
+    knowledge_timezone: str = "Asia/Shanghai"
+    knowledge_otlp: str = ""
     workbench_db: str = "data/workbench.sqlite3"
     workbench_mode: Literal["auto", "accounts"] = "auto"
 

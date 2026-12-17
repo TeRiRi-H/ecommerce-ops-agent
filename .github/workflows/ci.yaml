@@ -10,16 +10,29 @@ jobs:
   backend-tests:
     services:
       postgres:
-        image: postgres:16
+        image: pgvector/pgvector:pg16
         env:
           POSTGRES_PASSWORD: isolated_ci
         ports: ["5432:5432"]
         options: --health-cmd pg_isready --health-interval 3s --health-retries 10
+      rabbit:
+        image: rabbitmq:4-alpine
+        env:
+          RABBITMQ_DEFAULT_USER: lab
+          RABBITMQ_DEFAULT_PASS: isolated_ci
+        ports: ["5672:5672"]
+        options: --health-cmd "rabbitmq-diagnostics -q ping" --health-interval 5s --health-retries 15
       redis:
         image: redis:7
         ports: ["6379:6379"]
     env:
       TEST_FULL_DSN: postgresql://postgres:isolated_ci@127.0.0.1:5432/postgres
+      TEST_KNOWLEDGE: "1"
+      KNOWLEDGE_AMQP: amqp://lab:isolated_ci@127.0.0.1:5672/%2F
+      KNOWLEDGE_ENDPOINT: 127.0.0.1:9000
+      KNOWLEDGE_ACCESS: lab
+      KNOWLEDGE_SECRET: isolated_ci
+      KNOWLEDGE_TLS: "false"
       TEST_REDIS_URL: redis://127.0.0.1:6379/0
     runs-on: ubuntu-latest
     steps:
@@ -35,6 +48,12 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
+
+      - name: Prepare isolated knowledge integrations
+        run: |
+          docker run -d -p 127.0.0.1:9000:9000 -e MINIO_ROOT_USER=lab -e MINIO_ROOT_PASSWORD=isolated_ci minio/minio:RELEASE.2025-09-07T16-13-09Z server /data
+          curl -fsS --retry 12 --retry-connrefused --retry-delay 2 http://127.0.0.1:9000/minio/health/ready
+          python -c "import os,psycopg; psycopg.connect(os.environ['TEST_FULL_DSN'],autocommit=True).execute('CREATE EXTENSION IF NOT EXISTS vector')"
 
       - name: Run pytest
         env:

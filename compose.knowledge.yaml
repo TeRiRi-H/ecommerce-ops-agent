@@ -1,0 +1,23 @@
+# Local Full integration environment only. No public listeners.
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_PASSWORD: isolated_ci
+    ports: ["127.0.0.1:55491:5432"]
+  redis:
+    image: redis:7
+    ports: ["127.0.0.1:55492:6379"]
+  rabbit:
+    image: rabbitmq:4-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: lab
+      RABBITMQ_DEFAULT_PASS: isolated_ci
+    ports: ["127.0.0.1:55493:5672"]
+  minio:
+    image: minio/minio:RELEASE.2025-09-07T16-13-09Z
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: lab
+      MINIO_ROOT_PASSWORD: isolated_ci
+    ports: ["127.0.0.1:55494:9000"]
