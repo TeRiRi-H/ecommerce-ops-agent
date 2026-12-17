@@ -42,7 +42,11 @@ def span(name: str, carrier: str | None = None):
             current.set_status(trace.StatusCode.ERROR)
             raise
         finally:
-            record = (name, cid, current.status.status_code.name)
+            record = (
+                name,
+                cid,
+                getattr(current, "status", trace.Status(trace.StatusCode.UNSET)).status_code.name,
+            )
             RECENT.append(record)
             LOG.info("span %s %s %s", *record)
 
@@ -60,7 +64,7 @@ class TraceMiddleware:
         with span("api.request") as cid:
 
             async def respond(message):
-                if message["type"] == "http.response.start":
+                if message["type"] == "http.response.start" and cid:
                     message["headers"].append((b"x-trace-id", cid.split("-")[1].encode()))
                 await send(message)
 

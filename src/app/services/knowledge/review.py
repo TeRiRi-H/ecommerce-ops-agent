@@ -158,3 +158,24 @@ def listing(db, store: str) -> list:
             row["current_pack"] = items.get(row["sku"], {}).get("pack")
             row["conflict"] = bool(row["sku"] and row["current_pack"] != row["pack"])
     return rows
+
+
+def verify_submission(db, store: str, quantities: dict, quote: dict) -> None:
+    """Block delegated submission on a confirmed conflict. Never rewrite a quote."""
+    from app.config import get_settings
+
+    if not get_settings().knowledge_enabled:
+        return
+    scope = full.space(), store
+    db.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,1))", (str(scope),))
+    rows = db.execute(
+        """SELECT m.sku, m.pack FROM business_memory m
+        JOIN knowledge_documents d USING(space,store_id,version)
+        WHERE space=%s AND store_id=%s AND m.state='confirmed' AND m.expires>clock_timestamp()
+          AND d.state='active' AND d.expires>clock_timestamp() AND m.sku=ANY(%s)""",
+        (*scope, list(quantities)),
+    )
+    for row in rows:
+        sku = row["sku"]
+        if quantities[sku] and quote["items"][sku]["pack"] != row["pack"]:
+            raise HTTPException(409, f"{sku} 已确认记忆与采购箱规冲突，请人工复核后送审")

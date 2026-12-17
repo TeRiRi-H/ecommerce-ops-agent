@@ -1,5 +1,7 @@
 # 星帆 · 电商经营 Agent & Text2SQL 工作台
 
+**v1.3 制度与记忆**　[体验合成回放](http://teririh.icu/?view=knowledge) · [Full 配置与复查步骤](docs/v1.3.md) · [补货审批](docs/v1.2.md)。按店检索制度、确认候选并核对采购箱规。公开页面不上传或保存业务文件。
+
 **v1.0 智能工作台**　选择渠道，点击“开始调查”，按近 7 天实付销售额找出热销前十，逐款核对全店库存。结果区分预警、已核实无命中和证据不足。默认支持免 Key 的本地规则，可选 Pi 工具循环。查看 [v1.0 运行与验证](docs/v1.0.md) 和 [SDD 任务清单](.sdd/xingfan-agent/tasks.md)。
 
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)

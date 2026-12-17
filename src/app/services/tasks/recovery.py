@@ -36,6 +36,8 @@ def auto_submit(db, task, conn):
     rows, verified = purchase.review_source(task,result,conn)
     if rows!=plan["snapshot"] or verified!=q:
         raise HTTPException(409,verified.get("gap") or "采购数据变化，请复核")
+    from app.services.knowledge.review import verify_submission
+    verify_submission(db, task['store_id'], plan['quantities'], q)
     lines = []
     for sku,qty in plan["quantities"].items():
         item = q["items"][sku]
