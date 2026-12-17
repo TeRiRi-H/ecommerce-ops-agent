@@ -1,0 +1,7 @@
+FROM golang:1.25 AS builder
+WORKDIR /build
+ADD --checksum=sha256:c9598dcce3440977e79f787f2ba0e7e4d92c8d556bd51e7cef3785bafd6635f3 https://codeload.github.com/minio/minio/tar.gz/refs/tags/RELEASE.2025-09-07T16-13-09Z /tmp/minio.tgz
+RUN tar -xzf /tmp/minio.tgz --strip-components=1 && CGO_ENABLED=0 go build -o /minio .
+FROM debian:bookworm-slim
+COPY --from=builder /minio /bin/minio
+ENTRYPOINT ["/bin/minio"]

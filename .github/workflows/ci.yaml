@@ -49,9 +49,25 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
+      - uses: actions/cache@v4
+        id: minio
+        with:
+          path: /tmp/minio
+          key: minio-linux-amd64-${{ hashFiles('Dockerfile.minio') }}
+
+      - name: Build verified MinIO
+        if: steps.minio.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL --retry 3 https://codeload.github.com/minio/minio/tar.gz/refs/tags/RELEASE.2025-09-07T16-13-09Z -o /tmp/minio.tgz
+          echo "c9598dcce3440977e79f787f2ba0e7e4d92c8d556bd51e7cef3785bafd6635f3  /tmp/minio.tgz" | sha256sum -c -
+          mkdir /tmp/minio-src
+          cd /tmp/minio-src
+          tar xzf /tmp/minio.tgz --strip-components=1
+          CGO_ENABLED=0 go build -o /tmp/minio .
+
       - name: Prepare isolated knowledge integrations
         run: |
-          docker run -d -p 127.0.0.1:9000:9000 -e MINIO_ROOT_USER=lab -e MINIO_ROOT_PASSWORD=isolated_ci minio/minio:RELEASE.2025-09-07T16-13-09Z server /data
+          MINIO_ROOT_USER=lab MINIO_ROOT_PASSWORD=isolated_ci /tmp/minio server --address 127.0.0.1:9000 /tmp/xf-store >/tmp/minio.log 2>&1 &
           curl -fsS --retry 12 --retry-connrefused --retry-delay 2 http://127.0.0.1:9000/minio/health/ready
           python -c "import os,psycopg; psycopg.connect(os.environ['TEST_FULL_DSN'],autocommit=True).execute('CREATE EXTENSION IF NOT EXISTS vector')"
 
