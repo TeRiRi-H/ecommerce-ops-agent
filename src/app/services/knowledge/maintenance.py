@@ -76,7 +76,10 @@ def sweep(db) -> bool:
     ).fetchone()
     if not row:
         return False
+    from app.services.knowledge.review import expire
+
     scope = full.space(), row["store_id"]
+    expire(db, scope)
     db.execute(
         """UPDATE knowledge_documents SET state='expired' WHERE space=%s AND store_id=%s
         AND state IN ('active','ready','indexing') AND expires<=now()""",

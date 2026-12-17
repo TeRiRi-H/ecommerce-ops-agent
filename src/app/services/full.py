@@ -13,6 +13,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from app.config import get_settings
+from app.services.knowledge.memory_schema import DDL as MEMORY_DDL
 from app.services.knowledge.parts_schema import DDL as PARTS_DDL
 from app.services.knowledge.window_schema import DDL as WINDOW_DDL
 from app.services.knowledge.schema import DDL as KNOWLEDGE_DDL
@@ -22,9 +23,9 @@ from app.services.planning.plan_schema import DDL as PLAN_DDL
 
 CAPABILITIES = {
     "operator": {"read", "create", "control"},
-    "reviewer": {"read"},
+    "reviewer": {"read","review_memory"},
     "maintainer": {"read", "inspect", "configure"},
-    "admin": {"read", "create", "control", "inspect", "configure"},
+    "admin": {"read","review_memory", "create", "control", "inspect", "configure"},
 }
 
 
@@ -93,7 +94,7 @@ CREATE TABLE bindings (
 );
 """
 
-MIGRATIONS = [DDL, SUPPLY_DDL, PLAN_DDL, EVENT_DDL, KNOWLEDGE_DDL, WINDOW_DDL, PARTS_DDL]
+MIGRATIONS = [DDL, SUPPLY_DDL, PLAN_DDL, EVENT_DDL, KNOWLEDGE_DDL, WINDOW_DDL, PARTS_DDL, MEMORY_DDL]
 
 
 def migrate():
