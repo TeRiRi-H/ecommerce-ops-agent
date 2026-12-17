@@ -1,4 +1,5 @@
 """单次调查的预算与授权。所有计数都由服务端维护。"""
+from app.infrastructure import telemetry
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from uuid import uuid4
@@ -29,6 +30,7 @@ class Gateway:
             raise Halt("达到模型请求上限")
         self.rounds += 1
 
+    @telemetry.span('harness.tool')
     def tool(self, name: str) -> None:
         self.check()
         if len(self.tools) >= MAX_TOOLS:

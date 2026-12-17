@@ -1,3 +1,4 @@
+from app.infrastructure import telemetry
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -30,6 +31,8 @@ app.add_middleware(
     RateLimitMiddleware,  # type: ignore
     requests_per_minute=settings.rate_limit_rpm,
 )
+
+app.add_middleware(telemetry.TraceMiddleware)
 
 # Workbench API (/api/*) - zero-dependency e-commerce sandbox & Eval endpoints
 app.include_router(router=supply_router, prefix="/api")

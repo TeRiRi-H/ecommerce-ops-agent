@@ -1,4 +1,5 @@
 """One supervisor. Up to three independent, read-only tool proposals."""
+from app.infrastructure import telemetry
 import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
@@ -46,6 +47,11 @@ def finish(job, rid, state, detail, evidence=None):
 
 
 def collect(conn, spec, name, job=None, parent=None):
+    with telemetry.span("agent.collect", spec.get("traceparent")):
+        return _collect(conn, spec, name, job, parent)
+
+
+def _collect(conn, spec, name, job, parent):
     ctx = Context(**spec["context"])
     skill = next(s for s in spec["skills"] if name in s["tools"])
     direct = len(spec["topics"]) == 1

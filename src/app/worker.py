@@ -1,4 +1,5 @@
 """Postgres owns the queue. Redis transports disposable wake-ups only."""
+from app.infrastructure import telemetry
 import time
 
 from redis import Redis, RedisError
@@ -46,7 +47,8 @@ def once(execute):
             return True
         prepared = None
         try:
-            state, result = execute(job)
+            with telemetry.span('worker.execute',job['spec'].get('traceparent')):
+                state, result = execute(job)
             if state=="completed" and job["spec"].get("supply"):
                 prepared = recovery.prepare(job,result)
         except HTTPException as exc:

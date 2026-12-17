@@ -1,5 +1,6 @@
 """PostgreSQL owns delivery attempts. RabbitMQ only carries opaque references."""
 
+from app.infrastructure import telemetry
 import hashlib
 import logging
 import time
@@ -19,10 +20,10 @@ def enqueue(db, store: str, ref: str) -> str:
     eid = uuid4().hex
     for name in SUBSCRIBERS:
         row = db.execute(
-            """INSERT INTO domain_outbox(space,store_id,event_id,consumer,ref,topic)
-            VALUES (%s,%s,%s,%s,%s,%s) ON CONFLICT(space,store_id,topic,ref,consumer)
+            """INSERT INTO domain_outbox(space,store_id,event_id,consumer,ref,topic,traceparent)
+            VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT(space,store_id,topic,ref,consumer)
             DO UPDATE SET ref=excluded.ref RETURNING event_id""",
-            (full.space(), store, eid, name, ref, TOPIC),
+            (full.space(), store, eid, name, ref, TOPIC, telemetry.parent()),
         ).fetchone()
         eid = row["event_id"]
     return eid
@@ -84,7 +85,8 @@ def dispatch(send) -> bool:
     if not row:
         return False
     try:
-        send(row)
+        with telemetry.span("message.publish", row["traceparent"]):
+            send(row)
     except (pika.exceptions.AMQPError, OSError):
         failure(row, "unconfirmed")
         raise
@@ -114,7 +116,8 @@ def consume(eid: str, name: str, handle) -> None:
                     db.execute(
                         "INSERT INTO consumer_inbox(space,event_id,consumer) VALUES (%s,%s,%s)", key(row)
                     )
-                    handle(db, row)
+                    with telemetry.span("message." + name, row["traceparent"]):
+                        handle(db, row)
                     db.execute(
                         """UPDATE domain_outbox SET state='done',fault=NULL WHERE
                         space=%s AND event_id=%s AND consumer=%s""",

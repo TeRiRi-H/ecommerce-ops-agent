@@ -178,7 +178,7 @@
 
 ### TASK-034 · 串联基础 OTel 轨迹
 
-- [ ] 从 server.py、worker.once、投递器和 Harness 传递关联 ID。提供本地脱敏摘要和受控采集端，默认关闭外部发送。
+- [x] 从 server.py、worker.once、投递器和 Harness 传递关联 ID。提供本地脱敏摘要和受控采集端，默认关闭外部发送。
 - 追踪至 REQ-018、NFR-001、NFR-007 → DES-015 → PLAN-004。
 - 前置为 TASK-031。可与 TASK-033、TASK-018 并行。
 - 验收时，跟踪一次请求跨消息到执行，核对 span 关联。关闭采集器重放，业务不重复，导出无原文、令牌或私有推理。

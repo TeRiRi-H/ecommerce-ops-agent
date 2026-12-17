@@ -1,4 +1,5 @@
 """Transactional task commands, cursor reads and fenced leases."""
+from app.infrastructure import telemetry
 import hashlib
 import json
 import re
@@ -100,6 +101,7 @@ def receipt(task):
 
 
 def create(db, user, store, spec, previous=None):
+    spec['traceparent'] = telemetry.parent()
     tid = uuid4().hex
     budget = previous["budget_id"] if previous else tid
     if not previous:
