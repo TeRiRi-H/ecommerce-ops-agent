@@ -33,6 +33,9 @@ def publish(rebuild=False):
 
 def once(execute):
     with full.database() as db:
+        if get_settings().knowledge_enabled:
+            from app.services.knowledge.maintenance import sweep
+            sweep(db)
         receipts.deliver(db)
         job = tasks.claim(db)
     if not job:
