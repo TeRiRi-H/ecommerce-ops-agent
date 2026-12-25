@@ -5,6 +5,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.backend
+      args:
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-}
     restart: unless-stopped
     environment:
       ENVIRONMENT: ${ENVIRONMENT:-production}
@@ -35,6 +37,7 @@ services:
       dockerfile: ../Dockerfile.frontend
       args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL-http://localhost:8000}
+        NPM_REGISTRY: ${NPM_REGISTRY:-}
     restart: unless-stopped
     depends_on:
       backend:
@@ -107,6 +110,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.backend
+      args:
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-}
     restart: unless-stopped
     environment:
       ENVIRONMENT: ${ENVIRONMENT:-development}
@@ -151,6 +156,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.backend
+      args:
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-}
     command: ["python", "-m", "app.worker"]
     restart: unless-stopped
     environment:
@@ -174,6 +181,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.backend
+      args:
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-}
     command: ["python", "-m", "app.services.knowledge.search"]
     restart: unless-stopped
     environment:
@@ -200,6 +209,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.backend
+      args:
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-}
     command: ["python", "-m", "app.services.knowledge.maintenance"]
     restart: unless-stopped
     environment:

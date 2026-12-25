@@ -6,9 +6,16 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+ARG PIP_INDEX_URL=""
+
 COPY requirements.txt ./
-RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir -r requirements.txt
+RUN if [ -n "$PIP_INDEX_URL" ]; then \
+      pip install --no-cache-dir --timeout 120 -i "$PIP_INDEX_URL" --upgrade pip && \
+      pip install --no-cache-dir --timeout 120 -i "$PIP_INDEX_URL" -r requirements.txt; \
+    else \
+      pip install --no-cache-dir --timeout 120 --upgrade pip && \
+      pip install --no-cache-dir --timeout 120 -r requirements.txt; \
+    fi
 
 COPY server.py pyproject.toml ./
 COPY prompts ./prompts

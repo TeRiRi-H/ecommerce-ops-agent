@@ -1,7 +1,12 @@
 FROM node:20-alpine AS deps
 WORKDIR /app
+ARG NPM_REGISTRY=""
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN if [ -n "$NPM_REGISTRY" ]; then \
+      REG="${NPM_REGISTRY%/}"; \
+      npm config set registry "$REG" && \
+      sed -i "s|https://registry.npmjs.org|${REG}|g" package-lock.json; \
+    fi && npm ci
 
 FROM node:20-alpine AS builder
 WORKDIR /app
