@@ -1,89 +1,89 @@
-# 在线部署指南（星帆 · 电商经营 Agent）
+# 部署、初始化与复现指南（星帆 · 电商经营 Agent）
 
-本项目已移除对外部 PostgreSQL 的强制依赖，后端自带嵌入式 DuckDB 多店铺沙箱与内存态运行，支持两种低成本在线部署方式。
+[英文入口](README.en.md) · [v1.6 交付报告](docs/v1.6.md) · [架构与时序](docs/architecture.md) · [API 参考](docs/api.md)
 
----
-
-## 方式一：免费公网托管（Vercel 前端 + Render / Hugging Face Spaces 后端）
-
-适合把公网演示链接直接写进简历与作品集，个人零服务器成本。
-
-### 1. 部署后端（Render Web Service 或 HF Spaces Docker）
-
-1. 将本目录（`ecommerce-ops-agent`）推送到你的 GitHub 仓库（建议设为公开或授权给 Render）。
-2. 在 Render 新建 **Web Service**，Runtime 选择 **Docker**，Dockerfile Path 填 `Dockerfile.backend`。
-3. 配置环境变量：
-   - `ENVIRONMENT=production`
-   - `CORS_ORIGINS=https://你的vercel域名.vercel.app`
-   - `DEMO_MODE_ONLY=true`（**强烈建议公网环境开启**，防访客刷爆个人额度；访客仍可在页面右上角「模型 API 配置」填入自己的 Key 体验 Live LLM）
-   - `RATE_LIMIT_RPM=30`
-4. 部署完成后记录后端公网地址，例如 `https://xingfan-agent-api.onrender.com`，访问 `/api/health` 确认返回 `{"status":"ok"}`。
-
-### 2. 部署前端（Vercel）
-
-1. 在 Vercel 导入同一仓库，将 **Root Directory** 设置为 `frontend`。
-2. 添加环境变量：
-   - `NEXT_PUBLIC_API_URL=https://xingfan-agent-api.onrender.com`
-3. 点击 **Deploy**。等待构建完成后即可通过 `https://你的vercel域名.vercel.app` 在线访问。
+项目按 **Demo / Full / Advanced / Benchmark** 四种隔离路径组织，避免相互串库或误触付费模型调用。
 
 ---
 
-## 方式二：自有云服务器（Docker Compose + Nginx 一键部署）
-
-适合阿里云 / 腾讯云轻量应用服务器，国内访问稳定且无冷启动延迟。
-
-### 1. 服务器准备与启动
+## 方式一：Demo Profile（默认零依赖公开演示）
 
 ```bash
-git clone <你的仓库地址> ecommerce-ops-agent
-cd ecommerce-ops-agent
-
 cp .env.example .env
-# 按需修改 .env 中的 CORS_ORIGINS、NEXT_PUBLIC_API_URL（填服务器域名或公网IP）
 docker compose up -d --build
+# 或显式指定 profile:
+docker compose --profile demo up -d --build
 ```
 
-查看运行状态：
+- 默认仅启动 `backend`（`8000`，强制 `DEMO_MODE_ONLY=true`、`FULL_DSN=""`、`OPENAI_API_KEY=""`）与 `frontend`（`3000`），使用独立卷 `demo_sandbox_data`。
+- 健康检查：`curl http://127.0.0.1:8000/api/health`。
+- 公开四场景直达：`http://127.0.0.1:3000/?view=demo`（免登录、免 Key、零共享写入、零付费调用）。
+
+---
+
+## 方式二：Full Profile（完整中间件 + Worker + RSI）
+
+Full Profile 启动 `postgres`（`pgvector/pgvector:pg16`）、`redis`（`redis:7`）、`rabbit`（`rabbitmq:4-alpine`）、`minio`（由 `Dockerfile.minio` 校验官方源码构建）、`backend-full`（`8001`）、`worker`、`knowledge-search`、`knowledge-maintenance`、`frontend-full`（`3001`），全部使用独立卷 `full_pgdata`、`full_minio`、`full_sandbox_data` 与 `127.0.0.1` 监听端口。
 
 ```bash
-docker compose ps
-curl http://127.0.0.1:8000/api/health
+docker compose --profile full up -d --build
+docker compose --profile full ps
 ```
 
-### 2. Nginx 反向代理（含 SSE 流式必须关闭缓冲）
-
-```nginx
-server {
-    listen 80;
-    server_name your-domain.com;
-
-    # 前端 Next.js
-    location / {
-        proxy_pass http://127.0.0.1:3000;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-    }
-
-    # 后端 FastAPI + SSE 流式接口
-    location /api/ {
-        proxy_pass http://127.0.0.1:8000/api/;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-
-        # SSE 实时流式输出关键配置：关闭缓冲，防止日报/SQL进度卡顿后一次性吐出
-        proxy_buffering off;
-        proxy_cache off;
-        chunked_transfer_encoding on;
-        proxy_read_timeout 120s;
-    }
-}
-```
-
-配置 HTTPS（推荐 Certbot）：
+### 可重复初始化（幂等，不清空历史数据）
 
 ```bash
-sudo certbot --nginx -d your-domain.com
+# Demo 初始化（连续运行两次保留已有账号和补货单）
+PYTHONPATH=src python scripts/initialize_sandbox.py --mode demo --db data/workbench.sqlite3 --duckdb data/ecommerce_sandbox.duckdb
+
+# Full 初始化（执行 migrations rev 1..10；可选补齐缺失演示账号）
+export FULL_DSN="postgresql://postgres:isolated_ci@127.0.0.1:55491/postgres"
+export XINGFAN_SEED_PASSWORD="replace-with-12plus-char-password"
+PYTHONPATH=src python scripts/initialize_sandbox.py --mode full
 ```
 
-若使用同域反代（`https://your-domain.com/api/...`），在 `.env` 中将 `NEXT_PUBLIC_API_URL=https://your-domain.com` 即可完全规避浏览器跨域问题。
+> 重复执行 `initialize_sandbox.py` 仅补充缺失表结构和缺失账号，**绝不清空**既有任务、审批记录、导入批次、账号或 RSI 发布历史。
+
+### Worker 重启与审批恢复演练
+
+1. 在 Full 工作台用 `operator` 发起含 P103 的补货委托调查并补充在途后人工送审（单据进入 `waiting_approval`）。
+2. 重启 Worker：`docker compose --profile full restart worker`。
+3. 用 `reviewer` 登录同一单据 URL 执行批准。
+4. 核对单号唯一、回执仅 1 条、额度仅扣 1 次，且 Trace `approvals_and_recovery` 显示恢复链。
+
+---
+
+## 方式三：Advanced Profile（预留，默认关闭）
+
+```bash
+# 可选启用 OTel Collector（仅本机 127.0.0.1:4318，默认不启动）
+docker compose --profile full --profile advanced up -d
+```
+
+后端外部观测导出默认关闭（`OBSERVABILITY_EXPORT_ENABLED=false`）。即使采集端中断，业务流程与本地评测照常完成。
+
+---
+
+## 方式四：Benchmark 独立无密钥复现
+
+无需启动前端、Docker 或真实 ERP：
+
+```bash
+# 旧核心基线（14 道取数 + 2 道澄清）
+PYTHONPATH=src python scripts/evaluate_agent.py --out tmp/rules-1.json
+PYTHONPATH=src python scripts/evaluate_agent.py --out tmp/rules-2.json
+
+# Xingfan-Eval 150 题冻结基准（dev / holdout 严格按 family 隔离）
+PYTHONPATH=src python scripts/evaluate_agent.py --suite xingfan --out tmp/xingfan-150.json
+```
+
+实模评测（`--live` / `--faults`）需显式提供模型凭据并在 GitHub Actions 中通过 `workflow_dispatch`（上限 5 题）手动启用，常规 push / PR 永不消耗模型额度。
+
+---
+
+## 升级、回退与故障定位
+
+- **迁移版本**：v1.6 追加 `revisions` 9（`trace_exports`, `eval_runs`, `eval_reviews`）与 10（`rsi_candidates`, `rsi_releases`），不修改既有表。
+- **回退保护**：旧程序检测到更新的 `revisions` 会拒绝启动。回退时请关闭 `OBSERVABILITY_EXPORT_ENABLED=false`、停用新增候选发布，保留可读新表的兼容版本，**禁止手动降低 `revisions` 或清库**。
+- **免费托管方式**：仍支持 Vercel 前端（Root Directory `frontend`，配置 `NEXT_PUBLIC_API_URL`）+ Render/HF Spaces 后端（`Dockerfile.backend`，务必设置 `DEMO_MODE_ONLY=true`、`ENVIRONMENT=production`）。
+- **Nginx SSE 反代**：代理 `/api/` 时务必设置 `proxy_buffering off;`、`proxy_cache off;`、`proxy_read_timeout 120s;`。
