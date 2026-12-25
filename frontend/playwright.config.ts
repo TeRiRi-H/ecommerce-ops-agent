@@ -21,6 +21,7 @@ export default defineConfig({
         FULL_DSN: process.env.XINGFAN_DELIVERY ? process.env.TEST_FULL_DSN! : "",
         PYTHONPATH: "src", ENVIRONMENT: "production", DEMO_MODE_ONLY: "true",
         OPENAI_API_KEY: "", WORKBENCH_MODE: "auto", CORS_ORIGINS: baseURL,
+        RATE_LIMIT_RPM: "200",
         DUCKDB_PATH: ":memory:", WORKBENCH_DB: "tmp/e2e-" + randomUUID() + ".sqlite3",
       },
       url: api + "/api/health", timeout: 90000,

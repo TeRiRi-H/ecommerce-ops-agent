@@ -1,0 +1,25 @@
+{
+  "title": "Xingfan Advanced Observability (Template)",
+  "schemaVersion": 39,
+  "tags": ["xingfan", "agent", "advanced"],
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Tasks Total",
+      "targets": [{ "expr": "xingfan_tasks_total" }]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "DLQ Events",
+      "targets": [{ "expr": "xingfan_dlq_total" }]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Known Model Cost (micro)",
+      "targets": [{ "expr": "xingfan_model_cost_micro" }]
+    }
+  ]
+}

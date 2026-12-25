@@ -4,6 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.lifespan import lifespan
 from app.api.rate_limit import RateLimitMiddleware
+from app.api.routers.advanced import router as advanced_router
 from app.api.routers.campaigns import router as campaigns_router
 from app.api.routers.crm import router as crm_router
 from app.api.routers.evaluation import router as evaluation_router
@@ -43,6 +44,7 @@ app.add_middleware(
 app.add_middleware(telemetry.TraceMiddleware)
 
 # Workbench API (/api/*) - zero-dependency e-commerce sandbox & Eval endpoints
+app.include_router(router=advanced_router, prefix="/api")
 app.include_router(router=campaigns_router, prefix="/api")
 app.include_router(router=crm_router, prefix="/api")
 app.include_router(router=evaluation_router, prefix="/api")
