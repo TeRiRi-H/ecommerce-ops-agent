@@ -8,6 +8,7 @@ from app.api.routers.crm import router as crm_router
 from app.api.routers.evaluation import router as evaluation_router
 from app.api.routers.improvement import router as improvement_router
 from app.api.routers.knowledge import router as knowledge_router
+from app.api.routers.multi_agent import router as multi_agent_router
 from app.api.routers.supply import router as supply_router
 from app.api.routers.tasks import router as tasks_router
 from app.api.routers.plans import router as plans_router
@@ -43,6 +44,7 @@ app.include_router(router=crm_router, prefix="/api")
 app.include_router(router=evaluation_router, prefix="/api")
 app.include_router(router=improvement_router, prefix="/api")
 app.include_router(router=knowledge_router, prefix="/api")
+app.include_router(router=multi_agent_router, prefix="/api")
 app.include_router(router=supply_router, prefix="/api")
 app.include_router(router=tasks_router, prefix="/api")
 app.include_router(router=plans_router, prefix="/api")

@@ -245,28 +245,28 @@
 
 ### TASK-041 · 建立角色注册与能力发现
 
-- [ ] 在 skill_catalog、runtime/models 和 supervisor 增加八角色配置、旧角色映射、模型覆盖和版本化消息校验。保留 A2A 接口定义。
+- [x] 在 skill_catalog、runtime/models 和 supervisor 增加八角色配置、旧角色映射、模型覆盖和版本化消息校验。保留 A2A 接口定义。
 - 追踪至 REQ-023、NFR-001、NFR-002 → DES-020 → PLAN-009。
 - 前置为 TASK-040。按前置顺序执行。
 - 验收时，列出角色与可用工具。简单问数不委派，伪造能力与过期版本被拒绝。旧测试 tests/test_supervisor.py 和 tests/test_skill_catalog.py 通过。
 
 ### TASK-042 · 执行结构化并行计划
 
-- [ ] 扩展 supervisor.execute、task_store 和检查点，支持依赖、独立上下文、Blackboard、Reviewer、有限重规划和共享成本预留。
+- [x] 扩展 supervisor.execute、task_store 和检查点，支持依赖、独立上下文、Blackboard、Reviewer、有限重规划和共享成本预留。
 - 追踪至 REQ-024、NFR-002、NFR-003 → DES-021 → PLAN-009。
 - 前置为 TASK-041。可与 TASK-043 并行。
 - 验收时，并行调查时移除成本，再补齐并恢复。库存和客群证据未重复获取，过期分支被拒。两次争抢末个配额至多一次成功。
 
 ### TASK-043 · 从选中客户生成建议
 
-- [ ] 在 page.tsx 和客户详情传递授权筛选条件、所选 ID 与上下文。生成可编辑的摘要、分群表达式、推荐标签、纪要与文案。
+- [x] 在 page.tsx 和客户详情传递授权筛选条件、所选 ID 与上下文。生成可编辑的摘要、分群表达式、推荐标签、纪要与文案。
 - 追踪至 REQ-025、NFR-001、NFR-006 → DES-022 → PLAN-009。
 - 前置为 TASK-041。可与 TASK-042 并行。
 - 验收时，对选中三人切店后重放请求，拒绝越权。正常返回可查看过滤条件，取消建议后标签、跟进与活动账本不变。
 
 ### TASK-044 · 演示跨域协作草稿
 
-- [ ] 将 CRM 入口、库存证据与多角色结果接入 TaskCenter，展示分支、预算、驳回与重规划。
+- [x] 将 CRM 入口、库存证据与多角色结果接入 TaskCenter，展示分支、预算、驳回与重规划。
 - 追踪至 REQ-023、REQ-024、REQ-025、NFR-001、NFR-002、NFR-003、NFR-006 → DES-020、DES-021、DES-022 → PLAN-009。
 - 前置为 TASK-042、TASK-043。按前置顺序执行。
 - 验收时，从客群发起库存营销分析，注入一次工具失败并恢复。验证 V43–V45，输出仅为草案，不出现发券回执。
