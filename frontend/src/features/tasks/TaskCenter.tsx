@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import Review from "@/features/supply/Review";
+import RunTrace from "@/features/evaluation/RunTrace";
 import SupplyImport, { commandKey } from "@/features/supply/SupplyImport";
 import { roles } from "./AgentSettings";
 import { Detail, Item, follow, request, RequestError } from "./client";
@@ -49,6 +50,7 @@ function RunView({task}: {task: Detail}) {
       {a.switch && " · 切换原因 " + a.switch}{a.error && " · 失败 " + a.error}
       {a.ms !== undefined && " · " + a.ms + " ms · " + (a.cost_micro == null ? "费用未知" : "约 ¥" + a.cost_micro / 1000000)}
     </div>)}
+    <RunTrace task={task}/>
   </>;
 }
 

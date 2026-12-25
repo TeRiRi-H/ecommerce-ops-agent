@@ -182,7 +182,7 @@ export default function Home() {
             sessionStorage.removeItem("workbenchSession");
             location.reload();
           } catch { setSessionError("退出失败，请重试"); }
-        }}>{user.name} · {({operator:"运营",reviewer:"主管",admin:"管理员",maintainer:"维护者",viewer:"访客"})[user.role]} / 退出</button> : null}
+        }}>{user.name} · {({operator:"运营",reviewer:"主管",admin:"管理员",maintainer:"维护者",publisher:"发布人",viewer:"访客"})[user.role]} / 退出</button> : null}
         {sessionError && <small role="alert">{sessionError}</small>}
         {user?.mode === "preview" ? <small className="ml-auto">只读预览</small> :
           <button onClick={() => setModal("model")}>{model ? "问数模型 · " + model : "免 Key 模式"}</button>}

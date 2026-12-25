@@ -2,7 +2,7 @@
 from app.infrastructure import telemetry
 import json
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date
+from datetime import date, datetime, timezone
 from uuid import uuid4
 
 from psycopg.types.json import Jsonb
@@ -22,25 +22,40 @@ def delegate(role, depth, topics):
 
 def begin(job, role, parent=None):
     rid = uuid4().hex
+    started_at = datetime.now(timezone.utc).isoformat()
     with full.database() as db:
         task = tasks.fenced(db, job)
         tasks.check_owner(db, task)
         old = db.execute("""SELECT run_id FROM runs WHERE space=%s AND store_id=%s AND task_id=%s
             AND role=%s AND state='interrupted' ORDER BY started DESC LIMIT 1""",
             (*full.key(task), role)).fetchone()
-        db.execute("""INSERT INTO runs(space,store_id,task_id,run_id,parent_id,resume_of,role,state)
-            VALUES (%s,%s,%s,%s,%s,%s,%s,'running')""",
-            (*full.key(task), rid, parent, old and old["run_id"], role))
+        db.execute("""INSERT INTO runs(space,store_id,task_id,run_id,parent_id,resume_of,role,state,detail)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,'running',%s)""",
+            (*full.key(task), rid, parent, old and old["run_id"], role, Jsonb({"started_at": started_at})))
         full.emit(db, task, "task.step", run_id=rid, role=role, state="running")
     return rid
 
 
 def finish(job, rid, state, detail, evidence=None):
+    ended_at = datetime.now(timezone.utc).isoformat()
     with full.database() as db:
         task = tasks.fenced(db, job)
         tasks.check_owner(db, task)
+        prior = db.execute("""SELECT detail, started FROM runs WHERE space=%s AND store_id=%s
+            AND task_id=%s AND run_id=%s""", (*full.key(task), rid)).fetchone()
+        started_at = (prior["detail"] or {}).get("started_at") if prior else None
+        if not started_at and prior and prior["started"]:
+            s_dt = prior["started"]
+            started_at = (s_dt if s_dt.tzinfo else s_dt.replace(tzinfo=timezone.utc)).isoformat()
+        active_ms = None
+        if started_at:
+            s_dt = datetime.fromisoformat(started_at)
+            e_dt = datetime.fromisoformat(ended_at)
+            active_ms = max(0, int((e_dt - s_dt).total_seconds() * 1000))
+        merged = {**detail, **({"started_at": started_at} if started_at else {}),
+                  "ended_at": ended_at, **({"active_ms": active_ms} if active_ms is not None else {})}
         db.execute("""UPDATE runs SET state=%s,detail=%s WHERE space=%s AND store_id=%s
-            AND task_id=%s AND run_id=%s""", (state, Jsonb(detail), *full.key(task), rid))
+            AND task_id=%s AND run_id=%s""", (state, Jsonb(merged), *full.key(task), rid))
         if evidence:
             tasks.checkpoint(db, task, evidence["name"], evidence)
         full.emit(db, task, "task.step", run_id=rid, state=state)

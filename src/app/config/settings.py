@@ -43,6 +43,9 @@ class Settings(BaseSettings):
     knowledge_tls: bool = True
     knowledge_timezone: str = "Asia/Shanghai"
     knowledge_otlp: str = ""
+    observability_export_enabled: bool = False
+    observability_export_url: str = ""
+    observability_export_destination: str = "otlp"
     workbench_db: str = "data/workbench.sqlite3"
     workbench_mode: Literal["auto", "accounts"] = "auto"
 

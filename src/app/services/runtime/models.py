@@ -184,10 +184,14 @@ def propose(job, role, start, fixed=False):
         before = time.monotonic()
         reply = invoke(p, start)
         reason = reply.get("error", "")
-        entry = {"run_id": start["run_id"], "role": role, "requested": primary, "actual": name,
+        failure_category = reason if reason in TRANSIENT else ("runtime" if reason else "")
+        entry = {"run_id": start["run_id"], "role": role, "engine": "pi",
+                 "requested": primary, "actual": name,
                  "attempt": usage["models"], "version": binding["version"], "switch": error,
-                 "error": reason, "ms": int((time.monotonic()-before)*1000),
+                 "error": reason, "failure_category": failure_category,
+                 "ms": int((time.monotonic()-before)*1000),
                  "input": reply.get("input"), "output": reply.get("output"),
+                 "price_version": p.get("price_version") if ceiling is not None else None,
                  "cost_micro": price * reply["tokens"] if ceiling and reply.get("tokens") else None}
         record(job, start["run_id"], entry, reply, ceiling)
         if (reply.get("tokens") or 0) > RESERVE:

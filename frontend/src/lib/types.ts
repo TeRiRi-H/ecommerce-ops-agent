@@ -16,7 +16,7 @@ export interface ToolStep {
 
 export type User = {
   mode: "demo" | "accounts" | "preview" | "full";
-  role: "operator" | "reviewer" | "viewer" | "admin" | "maintainer";
+  role: "operator" | "reviewer" | "viewer" | "admin" | "maintainer" | "publisher";
   name: string;
 };
 

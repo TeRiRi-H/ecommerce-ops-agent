@@ -15,11 +15,18 @@ export type Detail = Item & {
   }[]} };
   engine: string; binding_version?: number;
   runs: {run_id:string; role:string; state:string; parent_id?:string; resume_of?:string;
-    detail:{label?:string; rows?:number; gap?:string; version?:string}}[];
+    detail:{label?:string; rows?:number; gap?:string; version?:string; tool?:string; skill?:string;
+      started_at?:string; ended_at?:string; active_ms?:number}}[];
   limits: {models:number; tools:number; tokens:number; children:number};
   usage: {models?:number; tools?:number; tokens?:number; children?:number; unknown?:number;
     attempts?:{attempt:number; role:string; switch:string; requested:string; actual:string;
+      engine?:string; failure_category?:string; price_version?:string|null;
       error?:string; ms?:number; cost_micro?:number|null}[]};
+  trace?: {
+    timing: {wall_ms:number; active_ms:number; wait_ms:number};
+    cost: {status:"known"|"unknown"; total_cost_micro:number|null; unknown_count:number};
+    export_enabled: boolean;
+  };
 };
 
 export class RequestError extends Error {
