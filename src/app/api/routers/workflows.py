@@ -118,3 +118,20 @@ def decide(store: str, run_id: str, body: DecideBody, user: Identity):
         raise HTTPException(404, str(exc)) from None
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from None
+
+
+class NlDraftBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    instruction: str = Field(min_length=1, max_length=400)
+    allow_todo: bool = True
+
+
+@router.post("/nl-draft")
+def nl_draft(store: str, body: NlDraftBody, user: Identity):
+    user.check(store)
+    from app.modules.workflows.nl_generator import generate_nl_workflow_draft
+
+    try:
+        return generate_nl_workflow_draft(body.instruction, store_id=store, allow_todo=body.allow_todo)
+    except (WorkflowCompileError, ValueError) as exc:
+        raise HTTPException(422, str(exc)) from None
