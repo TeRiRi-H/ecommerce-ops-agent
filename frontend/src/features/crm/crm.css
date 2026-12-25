@@ -1,0 +1,74 @@
+.crm-page {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 24px;
+  display: grid;
+  gap: 16px;
+}
+
+.crm-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.crm-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 10px;
+}
+
+.crm-kpis > div {
+  border: 1px solid rgba(100, 116, 139, 0.24);
+  border-radius: 10px;
+  padding: 12px;
+  background: rgba(255, 255, 255, 0.85);
+}
+
+.crm-kpis span {
+  display: block;
+  font-size: 11px;
+  color: #64748b;
+}
+
+.crm-kpis strong {
+  display: block;
+  margin-top: 4px;
+  font-size: 18px;
+}
+
+.crm-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 14px;
+}
+
+.crm-card {
+  border: 1px solid rgba(100, 116, 139, 0.24);
+  border-radius: 12px;
+  padding: 16px;
+  background: rgba(255, 255, 255, 0.86);
+  display: grid;
+  gap: 10px;
+}
+
+.crm-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.crm-table th,
+.crm-table td {
+  text-align: left;
+  padding: 8px 6px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+.crm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
