@@ -289,14 +289,14 @@
 
 ### TASK-022 · 冻结业务评测集与复核清单
 
-- [ ] 依据 agent_eval.py 和 PRD §8.1 在拟建 evals/xingfan/manifest.json 登记唯一 ID、场景族、数据快照、参考答案、评分规则和复核状态。现有样本复核去重后方可纳入。
+- [x] 依据 agent_eval.py 和 PRD §8.1 在拟建 evals/xingfan/manifest.json 登记唯一 ID、场景族、数据快照、参考答案、评分规则和复核状态。现有样本复核去重后方可纳入。
 - 追踪至 REQ-012、NFR-004 → DES-010 → PLAN-005，对应原任务 11。
 - 前置为 TASK-035。可与 TASK-020、TASK-021 并行。
 - 验收时，按 PRD 原类别顺序核对 25、15、20、15、10、10、15、15、10、15，共 150 条。重复运行不新增样本，跨集同族和缺参考答案均阻止放行。
 
 ### TASK-023 · 建立独立评分和配对报告
 
-- [ ] 扩展 scripts/evaluate_agent.py、evaluation/scoring.py、实验接口和 EvalDrawer。区分规则、替身、实模与故障注入，输出逐题报告、首次通过和最终完成分母、耗时分位与缺项。
+- [x] 扩展 scripts/evaluate_agent.py、evaluation/scoring.py、实验接口和 EvalDrawer。区分规则、替身、实模与故障注入，输出逐题报告、首次通过和最终完成分母、耗时分位与缺项。
 - 追踪至 REQ-012、NFR-002、NFR-004 → DES-010 → PLAN-005，对应原任务 11。
 - 前置为 TASK-020、TASK-022。可与 TASK-021 并行。
 - 新增 tests/test_benchmark.py。分别注入 53 件错量、漏报到货风险和越权写入，得到不同错误。独立模型不能改写硬失败，人工处置有记录。缺题、污染和模型故障不产生完整通过报告。

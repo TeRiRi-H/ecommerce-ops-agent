@@ -1,6 +1,8 @@
 import {
+  BenchmarkReport,
   EvalCaseItem,
   EvalRunResponse,
+  EvaluationManifest,
   HealthInfo,
   SchemaTable,
   SkillInfo,
@@ -83,6 +85,14 @@ export async function fetchEvalCases(): Promise<{ cases: EvalCaseItem[] }> {
 
 export async function runEvalSuite(): Promise<EvalRunResponse> {
   return getJson("/api/eval/run", {});
+}
+
+export async function fetchBenchmarkManifest(): Promise<EvaluationManifest> {
+  return getJson("/api/evaluation/manifest");
+}
+
+export async function runBenchmarkSuite(split = "all", storeId?: string): Promise<BenchmarkReport> {
+  return getJson("/api/evaluation/run", { suite: "xingfan", split, ...(storeId ? { store_id: storeId } : {}) });
 }
 
 export function getChatStreamUrl(): string {

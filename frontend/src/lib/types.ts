@@ -141,6 +141,60 @@ export interface EvalRunResponse {
   results: EvalResultItem[];
 }
 
+export interface EvaluationManifest {
+  name: string;
+  version: string;
+  snapshot: string;
+  description: string;
+  valid: boolean;
+  total: number;
+  by_category: Record<string, number>;
+  splits: Record<string, number>;
+  dataset_digest: string;
+  errors: string[];
+}
+
+export interface BenchmarkItem {
+  id: string;
+  category: string;
+  family: string;
+  split: string;
+  legacy_core: boolean;
+  scorer: string;
+  program_pass: boolean;
+  first_pass: boolean;
+  final_pass: boolean;
+  failure: string;
+  elapsed_ms: number;
+  model_calls: number;
+}
+
+export interface BenchmarkReport {
+  suite: string;
+  version: string;
+  git_commit: string;
+  snapshot: string;
+  mode: string;
+  dataset_digest: string;
+  manifest_valid: boolean;
+  manifest_total: number;
+  planned: number;
+  executed: number;
+  missing_count: number;
+  first_pass: number;
+  first_pass_denom: number;
+  final_pass: number;
+  final_pass_denom: number;
+  p50_ms: number | null;
+  p95_ms: number | null;
+  model_calls: number;
+  tokens: number | null;
+  cost_micro: number | null;
+  by_category: Record<string, { planned: number; executed: number; passed: number }>;
+  failure_counts: Record<string, number>;
+  results: BenchmarkItem[];
+}
+
 export type StockReview = { status: "incomplete"; reason: string } | {
   status: "matched" | "empty";
   channel: string;

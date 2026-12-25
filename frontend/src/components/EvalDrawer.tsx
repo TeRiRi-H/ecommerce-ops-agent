@@ -2,8 +2,8 @@
 
 import archive from "@/lib/eval-report.json";
 import { useEffect, useState } from "react";
-import { fetchEvalCases, runEvalSuite } from "@/lib/api";
-import { EvalCaseItem, EvalRunResponse } from "@/lib/types";
+import { fetchBenchmarkManifest, fetchEvalCases, runBenchmarkSuite, runEvalSuite } from "@/lib/api";
+import { BenchmarkReport, EvalCaseItem, EvalRunResponse, EvaluationManifest } from "@/lib/types";
 
 interface Props {
   open: boolean;
@@ -18,7 +18,7 @@ const CATEGORY_LABELS: Record<string, string> = {
 };
 
 export default function EvalDrawer({ open, onClose }: Props) {
-  const [history, showHistory] = useState(false);
+  const [tab, setTab] = useState<"local" | "model" | "benchmark">("local");
   const [cases, setCases] = useState<EvalCaseItem[]>([]);
   const [running, setRunning] = useState(false);
   const [report, setReport] = useState<EvalRunResponse | null>(null);
@@ -67,14 +67,14 @@ export default function EvalDrawer({ open, onClose }: Props) {
           </button>
         </div>
 
-        <div className="flex gap-5 px-5 border-b border-border text-sm">
-          {["本地规则回归", "DeepSeek 实测报告"].map((label,i) => (
-            <button key={label} aria-pressed={history === Boolean(i)} onClick={() => showHistory(Boolean(i))}
-              className={history === Boolean(i) ? "py-3 border-b-2 border-sky-400 text-sky-300" : "py-3 text-muted"}>
+        <div className="flex gap-5 px-5 border-b border-border text-sm overflow-x-auto">
+          {([["local", "本地规则回归"], ["model", "DeepSeek 实测报告"], ["benchmark", "Xingfan-Eval 150 基准"]] as const).map(([id, label]) => (
+            <button key={id} aria-pressed={tab === id} onClick={() => setTab(id)}
+              className={tab === id ? "py-3 border-b-2 border-sky-400 text-sky-300 whitespace-nowrap" : "py-3 text-muted whitespace-nowrap"}>
               {label}
             </button>))}
         </div>
-        {history ? <ModelReport/> : <>
+        {tab === "model" ? <ModelReport/> : tab === "benchmark" ? <BenchmarkTab/> : <>
         <div className="px-5 py-3 border-b border-border bg-background/50 flex flex-wrap items-center justify-between gap-3">
           <div className="text-xs text-muted">
             已注册评测样例：<span className="text-white font-mono">{cases.length || "…"}</span> 条
@@ -204,6 +204,89 @@ export default function EvalDrawer({ open, onClose }: Props) {
       </div>
     </div>
   );
+}
+
+function BenchmarkTab() {
+  const [manifest, setManifest] = useState<EvaluationManifest | null>(null);
+  const [report, setReport] = useState<BenchmarkReport | null>(null);
+  const [running, setRunning] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    fetchBenchmarkManifest().then(setManifest).catch((e) => setError(e instanceof Error ? e.message : "加载清单失败"));
+  }, []);
+
+  const execute = async () => {
+    setRunning(true);
+    setError("");
+    try {
+      setReport(await runBenchmarkSuite("all"));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "基准执行失败");
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  return <div className="flex-1 overflow-y-auto p-5 text-sm space-y-4">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h3 className="font-semibold">Xingfan-Eval · 10 类 150 条冻结基准</h3>
+        <p className="text-xs text-muted mt-1">
+          免 Key 确定性规则运行，dev 与 holdout 按 family 隔离。规划总数与实测运行数分别展示。
+        </p>
+      </div>
+      <button type="button" onClick={execute} disabled={running}
+        className="px-4 py-2 rounded-lg bg-accent text-white text-xs font-medium hover:bg-accent/90 disabled:opacity-50">
+        {running ? "运行中..." : "运行 150 题免 Key 基准"}
+      </button>
+    </div>
+    {error && <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-xs text-red-400">{error}</div>}
+    {manifest && (
+      <div className="rounded-xl border border-border bg-background/60 p-4 space-y-2 text-xs">
+        <div className="flex flex-wrap gap-3 text-zinc-300">
+          <span>冻结总数：<strong className="text-white font-mono">{manifest.total}</strong> 条</span>
+          <span>校验：{manifest.valid ? "通过（无跨集污染）" : "存在异常"}</span>
+          <span>快照：{manifest.snapshot}</span>
+          <span className="font-mono text-muted">SHA256 {manifest.dataset_digest.slice(0, 12)}</span>
+        </div>
+        <div className="grid grid-cols-2 gap-1.5 pt-2">
+          {Object.entries(manifest.by_category).map(([cat, count]) => {
+            const stat = report?.by_category[cat];
+            return <div key={cat} className="flex justify-between px-2.5 py-1.5 rounded bg-zinc-900/70">
+              <span>{cat}</span>
+              <span className="font-mono text-zinc-200">
+                {stat ? `${stat.passed}/${stat.executed}（规划 ${count}）` : `规划 ${count}`}
+              </span>
+            </div>;
+          })}
+        </div>
+      </div>
+    )}
+    {report && (
+      <div className="space-y-3">
+        <div className="grid grid-cols-3 gap-2 text-xs text-muted">
+          <div className="bg-background rounded-lg p-3">首次通过<div className="text-lg font-semibold text-white mt-1">{report.first_pass} / {report.first_pass_denom}</div></div>
+          <div className="bg-background rounded-lg p-3">最终通过<div className="text-lg font-semibold text-white mt-1">{report.final_pass} / {report.final_pass_denom}</div></div>
+          <div className="bg-background rounded-lg p-3">P50 / P95<div className="text-lg font-semibold text-white mt-1">{report.p50_ms ?? "-"} / {report.p95_ms ?? "-"} ms</div></div>
+        </div>
+        <p className="text-xs text-slate-300">模式：{report.mode} · 提交：{report.git_commit} · 模型调用：{report.model_calls} · 缺题：{report.missing_count}</p>
+        <details className="text-xs border border-border rounded-lg p-3">
+          <summary className="cursor-pointer">展开逐题结果（{report.executed} 条）</summary>
+          <div className="mt-2 space-y-1 max-h-80 overflow-y-auto font-mono">
+            {report.results.map((item) => (
+              <div key={item.id} className="flex justify-between gap-2 border-b border-border/40 py-1">
+                <span>{item.id} · {item.category} · {item.split}</span>
+                <span className={item.final_pass ? "text-emerald-300" : "text-red-300"}>
+                  {item.final_pass ? "PASS" : item.failure || "FAIL"}
+                </span>
+              </div>
+            ))}
+          </div>
+        </details>
+      </div>
+    )}
+  </div>;
 }
 
 function ModelReport() {

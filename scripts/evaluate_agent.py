@@ -61,12 +61,33 @@ async def exercise_repair(cfg, progress):
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--suite", choices=("core", "xingfan"), default="core",
+                        help="core runs legacy 14+2 baseline; xingfan runs frozen 150-case manifest")
+    parser.add_argument("--split", choices=("all", "baseline", "dev", "holdout"), default="all",
+                        help="Optional split filter when --suite xingfan")
     parser.add_argument("--live", action="store_true", help="Use a paid model, no automatic fallback")
     parser.add_argument("--faults", action="store_true", help="Separate three-case live fault injection run")
     parser.add_argument("--key-file", type=Path, help="Local DeepSeek key file. Only sent to api.deepseek.com.")
-    parser.add_argument("--limit", type=int, choices=range(1, len(CASES)+1), default=len(CASES))
+    parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--out", type=Path, default=Path("tmp/agent-report.json"))
     args = parser.parse_args()
+
+    if args.suite == "xingfan":
+        if args.live or args.faults or args.key_file:
+            parser.error("--suite xingfan currently runs the deterministic keyless rules benchmark only.")
+        from app.services.evaluation.scoring import run_benchmark
+
+        report = run_benchmark(mode="rules", split=args.split, limit=args.limit)
+        args.out.parent.mkdir(exist_ok=True, parents=True)
+        args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        print({key: value for key, value in report.items() if key != "results"})
+        if not report["manifest_valid"] or report["executed"] != report["planned"] or report["final_pass"] != report["executed"]:
+            sys.exit(1)
+        return
+
+    limit = args.limit if args.limit is not None else len(CASES)
+    if limit < 1 or limit > len(CASES):
+        parser.error(f"--limit for core suite must be between 1 and {len(CASES)}")
     cfg = {}
     if args.live:
         if args.key_file:
@@ -85,7 +106,13 @@ def main():
 
     if args.faults and not args.live:
         parser.error("--faults requires --live")
-    report = asyncio.run(exercise_repair(cfg, progress) if args.faults else evaluate(cfg, args.limit, progress))
+    report = asyncio.run(exercise_repair(cfg, progress) if args.faults else evaluate(cfg, limit, progress))
+    from app.services.evaluation.scoring import _git_commit, _percentile
+
+    report["git_commit"] = _git_commit()
+    if "results" in report:
+        delays = [int(r["elapsed_ms"]) for r in report["results"] if "elapsed_ms" in r]
+        report["p50_ms"] = _percentile(delays, 50)
     args.out.parent.mkdir(exist_ok=True, parents=True)
     args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print({key: value for key, value in report.items() if key != "results"})
