@@ -44,6 +44,36 @@ def test_initialize_sandbox_demo_is_idempotent_and_preserves_records(tmp_path):
     assert second["duckdb_counts"]["orders"] == first["duckdb_counts"]["orders"]
 
 
+def test_initialize_sandbox_demo_succeeds_without_optional_plan_quotes(tmp_path, monkeypatch):
+    mod = _load_init_module()
+    db_path = str(tmp_path / "wb_head.sqlite3")
+    duck_path = str(tmp_path / "sandbox_head.duckdb")
+    real_initialize = accounts.initialize
+
+    def initialize_without_plan_quotes(path: str):
+        real_initialize(path)
+        with closing(sqlite3.connect(path)) as db, db:
+            db.execute("DROP TABLE IF EXISTS plan_quotes")
+
+    monkeypatch.setattr(mod.accounts, "initialize", initialize_without_plan_quotes)
+
+    first = mod.init_demo(db_path, duck_path)
+    assert set(first["preserved_sqlite_counts"].keys()) == {"accounts", "sessions", "plan_events"}
+    assert "plan_quotes" not in first["preserved_sqlite_counts"]
+
+    accounts.provision(db_path, "bob_op", "StrongPass!5678", "operator", ["store_001"])
+    with closing(sqlite3.connect(db_path)) as db, db:
+        db.execute(
+            """INSERT INTO plan_events(space,store,plan,version,status,actor,note,snapshot,quantities,created)
+               VALUES ('demo','store_001','PL-HEAD',1,'draft','bob_op','head','[]','{}','2026-12-13T00:00:00Z')"""
+        )
+
+    second = mod.init_demo(db_path, duck_path)
+    assert "plan_quotes" not in second["preserved_sqlite_counts"]
+    assert second["preserved_sqlite_counts"]["accounts"] == 1
+    assert second["preserved_sqlite_counts"]["plan_events"] == 1
+
+
 def test_public_demo_scenarios_and_preview_blocks_paid_calls(monkeypatch):
     cfg = get_settings()
     monkeypatch.setattr(cfg, "environment", "production")

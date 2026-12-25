@@ -15,9 +15,26 @@ docker compose up -d --build
 docker compose --profile demo up -d --build
 ```
 
-- 默认仅启动 `backend`（`8000`，强制 `DEMO_MODE_ONLY=true`、`FULL_DSN=""`、`OPENAI_API_KEY=""`）与 `frontend`（`3000`），使用独立卷 `demo_sandbox_data`。
+- 默认仅启动 `backend`（`8000`，强制 `DEMO_MODE_ONLY=true`、`FULL_DSN=""`、`OPENAI_API_KEY=""`）与 `frontend`（`3000`），使用独立卷 `demo_sandbox_data`。默认绑定 `127.0.0.1`，便于配合宿主机 Nginx 反代。
 - 健康检查：`curl http://127.0.0.1:8000/api/health`。
 - 公开四场景直达：`http://127.0.0.1:3000/?view=demo`（免登录、免 Key、零共享写入、零付费调用）。
+
+### 云服务器 + Nginx 同域反代（推荐灰度切换）
+
+在 `.env` 中配置：
+
+```env
+ENVIRONMENT=production
+NEXT_PUBLIC_API_URL=
+CORS_ORIGINS=http://your-domain.com,https://your-domain.com
+RATE_LIMIT_RPM=60
+# 如需与旧服务并行试跑，可先使用临时端口验证后再切 Nginx：
+# DEMO_BIND_HOST=127.0.0.1
+# DEMO_BACKEND_PORT=18000
+# DEMO_FRONTEND_PORT=13000
+```
+
+> 说明：`NEXT_PUBLIC_API_URL=` 留空（不是省略）时，`docker-compose.yml` 会将其原样传入前端构建，生成同域相对路径 `/api/...`，避免跨域问题。请**不要**使用仓库中遗留的 `docker-compose.prod.yml`（旧上游 Text2SQL 模板）部署星帆。
 
 ---
 

@@ -30,10 +30,13 @@ def init_demo(db_path: str, duckdb_path: str) -> dict:
         tables = [r[0] for r in conn.execute("SHOW TABLES").fetchall()]
         counts = {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in tables}
     with closing(sqlite3.connect(db_path)) as db:
+        existing_tables = {
+            r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+        }
         preserved = {
-            "accounts": db.execute("SELECT COUNT(*) FROM accounts").fetchone()[0],
-            "plan_events": db.execute("SELECT COUNT(*) FROM plan_events").fetchone()[0],
-            "plan_quotes": db.execute("SELECT COUNT(*) FROM plan_quotes").fetchone()[0],
+            table: db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            for table in ("accounts", "sessions", "plan_events", "plan_quotes")
+            if table in existing_tables
         }
     return {
         "mode": "demo",
