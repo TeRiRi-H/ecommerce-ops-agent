@@ -1,6 +1,7 @@
 "use client";
 
 import archive from "@/lib/eval-report.json";
+import Compare from "@/features/evaluation/Compare";
 import { useEffect, useState } from "react";
 import { fetchBenchmarkManifest, fetchEvalCases, runBenchmarkSuite, runEvalSuite } from "@/lib/api";
 import { BenchmarkReport, EvalCaseItem, EvalRunResponse, EvaluationManifest } from "@/lib/types";
@@ -8,6 +9,7 @@ import { BenchmarkReport, EvalCaseItem, EvalRunResponse, EvaluationManifest } fr
 interface Props {
   open: boolean;
   onClose: () => void;
+  storeId?: string;
 }
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -17,8 +19,8 @@ const CATEGORY_LABELS: Record<string, string> = {
   tenant_isolation: "店铺数据隔离",
 };
 
-export default function EvalDrawer({ open, onClose }: Props) {
-  const [tab, setTab] = useState<"local" | "model" | "benchmark">("local");
+export default function EvalDrawer({ open, onClose, storeId = "store_001" }: Props) {
+  const [tab, setTab] = useState<"local" | "model" | "benchmark" | "compare">("local");
   const [cases, setCases] = useState<EvalCaseItem[]>([]);
   const [running, setRunning] = useState(false);
   const [report, setReport] = useState<EvalRunResponse | null>(null);
@@ -68,13 +70,13 @@ export default function EvalDrawer({ open, onClose }: Props) {
         </div>
 
         <div className="flex gap-5 px-5 border-b border-border text-sm overflow-x-auto">
-          {([["local", "本地规则回归"], ["model", "DeepSeek 实测报告"], ["benchmark", "Xingfan-Eval 150 基准"]] as const).map(([id, label]) => (
+          {([["local", "本地规则回归"], ["model", "DeepSeek 实测报告"], ["benchmark", "Xingfan-Eval 150 基准"], ["compare", "RSI 策略对比"]] as const).map(([id, label]) => (
             <button key={id} aria-pressed={tab === id} onClick={() => setTab(id)}
               className={tab === id ? "py-3 border-b-2 border-sky-400 text-sky-300 whitespace-nowrap" : "py-3 text-muted whitespace-nowrap"}>
               {label}
             </button>))}
         </div>
-        {tab === "model" ? <ModelReport/> : tab === "benchmark" ? <BenchmarkTab/> : <>
+        {tab === "model" ? <ModelReport/> : tab === "benchmark" ? <BenchmarkTab/> : tab === "compare" ? <Compare store={storeId}/> : <>
         <div className="px-5 py-3 border-b border-border bg-background/50 flex flex-wrap items-center justify-between gap-3">
           <div className="text-xs text-muted">
             已注册评测样例：<span className="text-white font-mono">{cases.length || "…"}</span> 条

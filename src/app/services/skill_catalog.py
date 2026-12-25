@@ -23,26 +23,30 @@ def index():
     return directory
 
 
-def load(skill_id, *, reference=False):
+def load(skill_id, *, reference=False, override_text=None):
     entry = index()[skill_id]
     folder = ROOT / entry["role"] / skill_id
-    text = (folder / "SKILL.md").read_text(encoding="utf8")
+    text = override_text if override_text is not None else (folder / "SKILL.md").read_text(encoding="utf8")
     LOG.info("skills.body %s", skill_id)
-    if reference:
+    if reference and override_text is None:
         text += "\n" + (folder / "reference.md").read_text(encoding="utf8")
         LOG.info("skills.reference %s", skill_id)
     digest = hashlib.sha256((json.dumps(entry, sort_keys=True) + text).encode()).hexdigest()
     return {**entry, "id": skill_id, "digest": digest, "text": text}
 
 
-def pin(topics):
+def pin(topics, overrides=None):
     entries = index()
     ids = ["investigation"] if len(topics) > 1 else []
     for name in topics:
         match = next(k for k, item in entries.items() if name in item["tools"])
         if match not in ids:
             ids.append(match)
-    return [load(k, reference=k in {"inventory_alert", "gmv_attribution"}) for k in ids]
+    overrides = overrides or {}
+    return [
+        load(k, reference=k in {"inventory_alert", "gmv_attribution"}, override_text=overrides.get(k))
+        for k in ids
+    ]
 
 
 def allow(skill, role, tool, *, direct=False):

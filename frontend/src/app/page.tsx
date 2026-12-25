@@ -205,7 +205,7 @@ export default function Home() {
             <Operations user={user} store={store} view={view==="knowledge" || view==="tasks" || view==="agents" ? "ask" : view} navigate={navigate} focus={focus} />
           </div>}
     </main>
-    <EvalDrawer open={modal === "eval"} onClose={() => setModal("")}/>
+    <EvalDrawer open={modal === "eval"} onClose={() => setModal("")} storeId={selected || "store_001"}/>
     {modal === "model" && <LlmConfigModal open settings={settings} onSave={save} onClose={() => setModal("")}/>}
     <ArchitectureModal open={modal === "architecture"} onClose={() => setModal("")}/>
   </div>;

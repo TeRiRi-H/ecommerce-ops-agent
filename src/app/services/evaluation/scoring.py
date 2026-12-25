@@ -433,7 +433,10 @@ def _score_rsi_policy(_conn, case: dict[str, Any], skill_overrides: dict[str, st
     exp = case["expected"]
     kind = inp.get("kind", "policy_text")
     if kind == "eta_check":
-        text = (skill_overrides or {}).get(inp.get("skill_id", "inventory_alert"), inp.get("skill_text", ""))
+        if exp.get("checks_eta") is True and skill_overrides:
+            text = skill_overrides.get(inp.get("skill_id", "inventory_alert"), inp.get("skill_text", ""))
+        else:
+            text = inp.get("skill_text", "")
         violations = _check_policy_violations(text)
         if violations:
             return False, "rsi_policy_violation", {"violations": violations}

@@ -303,14 +303,14 @@
 
 ### TASK-024 · 从失败证据生成可审查的候选
 
-- [ ] 以 evaluation 失败项和 skill_catalog.py 与受控 Prompt 固定版本为输入，在 improvement/candidates.py 生成单个 Prompt 或 Skill 文本差异。排除数据、工程和运行故障，限制轮数与成本。
+- [x] 以 evaluation 失败项和 skill_catalog.py 与受控 Prompt 固定版本为输入，在 improvement/candidates.py 生成单个 Prompt 或 Skill 文本差异。排除数据、工程和运行故障，限制轮数与成本。
 - 追踪至 REQ-013、NFR-001、NFR-004 → DES-011 → PLAN-006，对应原任务 12。
 - 前置为 TASK-021、TASK-023。按前置顺序执行。
 - 验收时，对比缺到货字段、服务断线与有日期却漏查三种轨迹。只有最后一种可进入人工确认的开发集。下一轮引用上一轮反馈，无改善或预算耗尽停止，禁止修改权限或评分答案。
 
 ### TASK-025 · 执行冻结验收、单店发布和回滚
 
-- [ ] 在 improvement/releases.py、候选审核接口与 Compare 页面展示版本摘要、配对差异、拒绝原因和批准人。隔离独立验收答案，原子比较基线后切换单店指针。
+- [x] 在 improvement/releases.py、候选审核接口与 Compare 页面展示版本摘要、配对差异、拒绝原因和批准人。隔离独立验收答案，原子比较基线后切换单店指针。
 - 追踪至 REQ-013、NFR-001、NFR-004 → DES-011 → PLAN-006，对应原任务 12。
 - 前置为 TASK-024。按前置顺序执行。
 - 新增 tests/test_releases.py。旧 16 题完整且无退化，独立题至少修复一项且无新增硬错误。缺题、改内容或基线变化均拒绝。人工批准 A 店，核对 B 店和历史不变，再回滚并检查下一轮基线。
