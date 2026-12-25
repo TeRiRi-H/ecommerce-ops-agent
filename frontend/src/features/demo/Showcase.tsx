@@ -25,7 +25,7 @@ type P103Params = {
 };
 
 type Scenario = {
-  id: "investigation" | "restock" | "recovery" | "rsi";
+  id: "investigation" | "restock" | "recovery" | "rsi" | "overstock_a" | "recall_b";
   title: string;
   subtitle: string;
   provenance: "本地规则实时计算" | "合成流程回放";

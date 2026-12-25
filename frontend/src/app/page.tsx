@@ -9,6 +9,7 @@ import EvalDrawer from "@/components/EvalDrawer";
 import LlmConfigModal from "@/components/LlmConfigModal";
 import SchemaViewer from "@/components/SchemaViewer";
 import Operations from "@/components/Operations";
+import CampaignsHub from "@/features/campaigns/CampaignsHub";
 import CrmWorkspace from "@/features/crm/CrmWorkspace";
 import Knowledge from "@/features/knowledge/Knowledge";
 import Showcase from "@/features/demo/Showcase";
@@ -21,6 +22,7 @@ const pages = {
   ask: ["智能工作台", "M4 4h16v13H9l-5 4zM8 9h8m-8 4h5"],
   demo: ["演示场景", "M4 5h16v14H4zM8 9l4 3-4 3V9zm6 6h4"],
   crm: ["CRM 客户", "M16 11a4 4 0 1 0-8 0 4 4 0 0 0 8 0zM4 20c0-3.3 3.6-6 8-6s8 2.7 8 6"],
+  campaigns: ["营销收件箱", "M4 6h16v12H4zM4 7l8 6 8-6"],
   tasks: ["任务中心", "M4 3h16v18H4zM7 8l1 1 2-2m3 1h4M7 14l1 1 2-2m3 1h4"],
   knowledge: ["制度与记忆", "M4 3h13a3 3 0 0 1 3 3v15H6a2 2 0 0 1-2-2V3zm0 15h16M8 8h8M8 12h5"],
   agents: ["Agent 管理", "M12 3v4M4 7h16v12H4zM9 12v2m6-2v2"],
@@ -93,6 +95,7 @@ export default function Home() {
   const [stores, setStores] = useState<StoreInfo[]>([]);
   const [selected, setSelected] = useState("");
   const [view, setView] = useState<View>("ask");
+  const [perspective, setPerspective] = useState<"all" | "demo" | "ops" | "dev">("all");
   const [pi, setPi] = useState(false);
   const dashboardScroll = useRef(0);
   useLayoutEffect(() => {
@@ -119,6 +122,7 @@ export default function Home() {
       setSelected(data.stores.find(s => s.store_id === target)?.store_id || data.default_store_id);
       if (query.get("view") === "demo") setView("demo");
       if (query.get("view") === "crm") setView("crm");
+      if (query.get("view") === "campaigns") setView("campaigns");
       if (query.get("view") === "knowledge") setView("knowledge");
       if (query.get("view") === "tasks") setView("tasks");
       if (query.get("view") === "agents" && data.user.mode === "full"
@@ -136,7 +140,7 @@ export default function Home() {
     if (view === "overview") dashboardScroll.current = window.scrollY;
     setPrompt(next === "ask" && product ? { prompt: product, fromDashboard: view === "overview" } : null);
     setFocus(next === "stock" ? product : "");
-    window.history.replaceState(null, "", ["demo", "crm", "knowledge", "tasks", "agents"].includes(next) ? "?view="+next+"&store="+selected : location.pathname);
+    window.history.replaceState(null, "", ["demo", "crm", "campaigns", "knowledge", "tasks", "agents"].includes(next) ? "?view="+next+"&store="+selected : location.pathname);
     setView(next);
   };
   const model = !settings.forceDemo && (settings.apiKey.trim() ? settings.model : serverModel);
@@ -149,7 +153,13 @@ export default function Home() {
         </svg>
         星帆<span>经营工作台</span>
       </div>
-      <nav>{(Object.keys(pages) as View[]).filter(k => k !== "agents" || admin).map(id =>
+      <nav>{(Object.keys(pages) as View[]).filter(k => {
+        if (k === "agents" && !admin) return false;
+        if (perspective === "demo") return k === "demo" || k === "ask" || k === "stock";
+        if (perspective === "ops") return ["ask", "crm", "campaigns", "tasks", "overview", "stock", "daily", "knowledge"].includes(k);
+        if (perspective === "dev") return ["tools", "tasks", "knowledge", "agents"].includes(k);
+        return true;
+      }).map(id =>
         <button key={id} aria-current={view === id ? "page" : undefined} onClick={() => navigate(id)}>
           <svg width="19" height="19" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.7" fill="none" strokeLinejoin="round" strokeLinecap="round">
             <path d={pages[id][1]}/>
@@ -165,7 +175,7 @@ export default function Home() {
       <header className="storebar">
         <select aria-label="切换模拟店铺" value={selected} onChange={e => {
           dashboardScroll.current = 0;
-          window.history.replaceState(null, "", ["demo", "crm", "knowledge", "tasks", "agents"].includes(view) ? "?view="+view+"&store="+e.target.value : location.pathname);
+          window.history.replaceState(null, "", ["demo", "crm", "campaigns", "knowledge", "tasks", "agents"].includes(view) ? "?view="+view+"&store="+e.target.value : location.pathname);
           setSelected(e.target.value);
           setPrompt(null);
           setFocus("");
@@ -173,6 +183,10 @@ export default function Home() {
           {stores.map(s => <option key={s.store_id} value={s.store_id}>{s.store_name}</option>)}
         </select>
         <span>模拟数据</span>
+        <select aria-label="切换工作台视角" value={perspective} onChange={e => setPerspective(e.target.value as "all" | "demo" | "ops" | "dev")}>
+          <option value="all">全部视角</option><option value="demo">访客演示</option>
+          <option value="ops">运营工作台</option><option value="dev">开发者中心</option>
+        </select>
         {user?.mode === "demo" ? <select className="identity" aria-label="切换演示角色" value={user.role}
           onChange={e => {
             const reviewer = e.target.value === "reviewer";
@@ -206,11 +220,12 @@ export default function Home() {
               </div> : null}
             {view === "demo" && <Showcase store={selected}/>}
             {view === "crm" && <CrmWorkspace store={selected} readOnly={user.mode==="preview"}/>}
+            {view === "campaigns" && <CampaignsHub store={selected} readOnly={user.mode==="preview"}/>}
             {view === "knowledge" && <Knowledge store={selected} user={user}/>}
             {view === "tasks" && <TaskCenter operator={user.role==="operator"} store={selected} full={user.mode==="full"}
               canCreate={user.mode==="full" && ["operator","admin"].includes(user.role)}/>}
             {view === "agents" && admin && <AgentSettings store={selected}/>}
-            <Operations user={user} store={store} view={["demo", "crm", "knowledge", "tasks", "agents"].includes(view) ? "ask" : view} navigate={navigate} focus={focus} />
+            <Operations user={user} store={store} view={["demo", "crm", "campaigns", "knowledge", "tasks", "agents"].includes(view) ? "ask" : view} navigate={navigate} focus={focus} />
           </div>}
     </main>
     <EvalDrawer open={modal === "eval"} onClose={() => setModal("")} storeId={selected || "store_001"}/>

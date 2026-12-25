@@ -1,0 +1,23 @@
+.cmp-page {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 24px;
+  display: grid;
+  gap: 16px;
+}
+
+.cmp-card {
+  border: 1px solid rgba(100, 116, 139, 0.24);
+  border-radius: 12px;
+  padding: 16px;
+  background: rgba(255, 255, 255, 0.86);
+  display: grid;
+  gap: 8px;
+}
+
+.cmp-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}

@@ -58,7 +58,7 @@ def test_public_demo_scenarios_and_preview_blocks_paid_calls(monkeypatch):
         assert data["paid_calls"] == 0 and data["shared_writes"] == 0
         assert len(data["data_date"]) == 10
         ids = [s["id"] for s in data["scenarios"]]
-        assert ids == ["investigation", "restock", "recovery", "rsi"]
+        assert ids == ["investigation", "restock", "recovery", "rsi", "overstock_a", "recall_b"]
         prov = {s["id"]: s["provenance"] for s in data["scenarios"]}
         assert prov["investigation"] == "本地规则实时计算"
         assert prov["restock"] == "本地规则实时计算"
