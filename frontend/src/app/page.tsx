@@ -14,6 +14,7 @@ import CrmWorkspace from "@/features/crm/CrmWorkspace";
 import Knowledge from "@/features/knowledge/Knowledge";
 import Showcase from "@/features/demo/Showcase";
 import TaskCenter from "@/features/tasks/TaskCenter";
+import WorkflowCanvas from "@/features/workflows/WorkflowCanvas";
 import AgentSettings from "@/features/tasks/AgentSettings";
 import "./workspace.css";
 import "@/features/tasks/tasks.css";
@@ -23,6 +24,7 @@ const pages = {
   demo: ["演示场景", "M4 5h16v14H4zM8 9l4 3-4 3V9zm6 6h4"],
   crm: ["CRM 客户", "M16 11a4 4 0 1 0-8 0 4 4 0 0 0 8 0zM4 20c0-3.3 3.6-6 8-6s8 2.7 8 6"],
   campaigns: ["营销收件箱", "M4 6h16v12H4zM4 7l8 6 8-6"],
+  workflows: ["工作流画布", "M5 5h5v5H5zm9 0h5v5h-5zm-4.5 9h5v5h-5zM10 7.5h4M7.5 10v4h2m7-4v4h-2"],
   tasks: ["任务中心", "M4 3h16v18H4zM7 8l1 1 2-2m3 1h4M7 14l1 1 2-2m3 1h4"],
   knowledge: ["制度与记忆", "M4 3h13a3 3 0 0 1 3 3v15H6a2 2 0 0 1-2-2V3zm0 15h16M8 8h8M8 12h5"],
   agents: ["Agent 管理", "M12 3v4M4 7h16v12H4zM9 12v2m6-2v2"],
@@ -123,6 +125,7 @@ export default function Home() {
       if (query.get("view") === "demo") setView("demo");
       if (query.get("view") === "crm") setView("crm");
       if (query.get("view") === "campaigns") setView("campaigns");
+      if (query.get("view") === "workflows") setView("workflows");
       if (query.get("view") === "knowledge") setView("knowledge");
       if (query.get("view") === "tasks") setView("tasks");
       if (query.get("view") === "agents" && data.user.mode === "full"
@@ -140,7 +143,7 @@ export default function Home() {
     if (view === "overview") dashboardScroll.current = window.scrollY;
     setPrompt(next === "ask" && product ? { prompt: product, fromDashboard: view === "overview" } : null);
     setFocus(next === "stock" ? product : "");
-    window.history.replaceState(null, "", ["demo", "crm", "campaigns", "knowledge", "tasks", "agents"].includes(next) ? "?view="+next+"&store="+selected : location.pathname);
+    window.history.replaceState(null, "", ["demo", "crm", "campaigns", "workflows", "knowledge", "tasks", "agents"].includes(next) ? "?view="+next+"&store="+selected : location.pathname);
     setView(next);
   };
   const model = !settings.forceDemo && (settings.apiKey.trim() ? settings.model : serverModel);
@@ -157,7 +160,7 @@ export default function Home() {
         if (k === "agents" && !admin) return false;
         if (perspective === "demo") return k === "demo" || k === "ask" || k === "stock";
         if (perspective === "ops") return ["ask", "crm", "campaigns", "tasks", "overview", "stock", "daily", "knowledge"].includes(k);
-        if (perspective === "dev") return ["tools", "tasks", "knowledge", "agents"].includes(k);
+        if (perspective === "dev") return ["tools", "workflows", "tasks", "knowledge", "agents"].includes(k);
         return true;
       }).map(id =>
         <button key={id} aria-current={view === id ? "page" : undefined} onClick={() => navigate(id)}>
@@ -175,7 +178,7 @@ export default function Home() {
       <header className="storebar">
         <select aria-label="切换模拟店铺" value={selected} onChange={e => {
           dashboardScroll.current = 0;
-          window.history.replaceState(null, "", ["demo", "crm", "campaigns", "knowledge", "tasks", "agents"].includes(view) ? "?view="+view+"&store="+e.target.value : location.pathname);
+          window.history.replaceState(null, "", ["demo", "crm", "campaigns", "workflows", "knowledge", "tasks", "agents"].includes(view) ? "?view="+view+"&store="+e.target.value : location.pathname);
           setSelected(e.target.value);
           setPrompt(null);
           setFocus("");
@@ -221,11 +224,15 @@ export default function Home() {
             {view === "demo" && <Showcase store={selected}/>}
             {view === "crm" && <CrmWorkspace store={selected} readOnly={user.mode==="preview"}/>}
             {view === "campaigns" && <CampaignsHub store={selected} readOnly={user.mode==="preview"}/>}
+            {view === "workflows" && <WorkflowCanvas store={selected} readOnly={user.mode==="preview"}/>}
             {view === "knowledge" && <Knowledge store={selected} user={user}/>}
             {view === "tasks" && <TaskCenter operator={user.role==="operator"} store={selected} full={user.mode==="full"}
               canCreate={user.mode==="full" && ["operator","admin"].includes(user.role)}/>}
             {view === "agents" && admin && <AgentSettings store={selected}/>}
-            <Operations user={user} store={store} view={["demo", "crm", "campaigns", "knowledge", "tasks", "agents"].includes(view) ? "ask" : view} navigate={navigate} focus={focus} />
+            <Operations user={user} store={store} view={
+              view === "demo" || view === "crm" || view === "campaigns" || view === "workflows" ||
+              view === "knowledge" || view === "tasks" || view === "agents" ? "ask" : view
+            } navigate={navigate} focus={focus} />
           </div>}
     </main>
     <EvalDrawer open={modal === "eval"} onClose={() => setModal("")} storeId={selected || "store_001"}/>

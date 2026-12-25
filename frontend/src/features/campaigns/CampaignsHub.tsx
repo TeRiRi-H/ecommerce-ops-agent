@@ -41,7 +41,13 @@ export default function CampaignsHub({ store, readOnly }: { store: string; readO
       .catch((e) => setError(e instanceof Error ? e.message : "加载营销收件箱失败"));
   };
 
-  useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [store]);
+  useEffect(() => {
+    const c = new AbortController();
+    getJson<Overview>(`/api/campaigns/${encodeURIComponent(store)}`)
+      .then((res) => { if (!c.signal.aborted) { setData(res); setError(""); } })
+      .catch((e) => { if (!c.signal.aborted) setError(e instanceof Error ? e.message : "加载营销收件箱失败"); });
+    return () => c.abort();
+  }, [store]);
 
   const runA = async (couponCents: number, customerCount: number) => {
     setNotice("");
