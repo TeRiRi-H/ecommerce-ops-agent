@@ -10,6 +10,7 @@ import LlmConfigModal from "@/components/LlmConfigModal";
 import SchemaViewer from "@/components/SchemaViewer";
 import Operations from "@/components/Operations";
 import Knowledge from "@/features/knowledge/Knowledge";
+import Showcase from "@/features/demo/Showcase";
 import TaskCenter from "@/features/tasks/TaskCenter";
 import AgentSettings from "@/features/tasks/AgentSettings";
 import "./workspace.css";
@@ -17,6 +18,7 @@ import "@/features/tasks/tasks.css";
 
 const pages = {
   ask: ["智能工作台", "M4 4h16v13H9l-5 4zM8 9h8m-8 4h5"],
+  demo: ["演示场景", "M4 5h16v14H4zM8 9l4 3-4 3V9zm6 6h4"],
   tasks: ["任务中心", "M4 3h16v18H4zM7 8l1 1 2-2m3 1h4M7 14l1 1 2-2m3 1h4"],
   knowledge: ["制度与记忆", "M4 3h13a3 3 0 0 1 3 3v15H6a2 2 0 0 1-2-2V3zm0 15h16M8 8h8M8 12h5"],
   agents: ["Agent 管理", "M12 3v4M4 7h16v12H4zM9 12v2m6-2v2"],
@@ -113,6 +115,7 @@ export default function Home() {
       const query = new URLSearchParams(location.search);
       const target = query.get("store");
       setSelected(data.stores.find(s => s.store_id === target)?.store_id || data.default_store_id);
+      if (query.get("view") === "demo") setView("demo");
       if (query.get("view") === "knowledge") setView("knowledge");
       if (query.get("view") === "tasks") setView("tasks");
       if (query.get("view") === "agents" && data.user.mode === "full"
@@ -130,7 +133,7 @@ export default function Home() {
     if (view === "overview") dashboardScroll.current = window.scrollY;
     setPrompt(next === "ask" && product ? { prompt: product, fromDashboard: view === "overview" } : null);
     setFocus(next === "stock" ? product : "");
-    window.history.replaceState(null, "", next === "knowledge" || next === "tasks" || next === "agents" ? "?view="+next+"&store="+selected : location.pathname);
+    window.history.replaceState(null, "", next === "demo" || next === "knowledge" || next === "tasks" || next === "agents" ? "?view="+next+"&store="+selected : location.pathname);
     setView(next);
   };
   const model = !settings.forceDemo && (settings.apiKey.trim() ? settings.model : serverModel);
@@ -159,7 +162,7 @@ export default function Home() {
       <header className="storebar">
         <select aria-label="切换模拟店铺" value={selected} onChange={e => {
           dashboardScroll.current = 0;
-          window.history.replaceState(null, "", view === "knowledge" || view === "tasks" || view === "agents" ? "?view="+view+"&store="+e.target.value : location.pathname);
+          window.history.replaceState(null, "", view === "demo" || view === "knowledge" || view === "tasks" || view === "agents" ? "?view="+view+"&store="+e.target.value : location.pathname);
           setSelected(e.target.value);
           setPrompt(null);
           setFocus("");
@@ -198,11 +201,12 @@ export default function Home() {
                   dashboard={prompt?.fromDashboard
                     ? () => navigate("overview") : undefined}/>
               </div> : null}
+            {view === "demo" && <Showcase store={selected}/>}
             {view === "knowledge" && <Knowledge store={selected} user={user}/>}
             {view === "tasks" && <TaskCenter operator={user.role==="operator"} store={selected} full={user.mode==="full"}
               canCreate={user.mode==="full" && ["operator","admin"].includes(user.role)}/>}
             {view === "agents" && admin && <AgentSettings store={selected}/>}
-            <Operations user={user} store={store} view={view==="knowledge" || view==="tasks" || view==="agents" ? "ask" : view} navigate={navigate} focus={focus} />
+            <Operations user={user} store={store} view={view==="demo" || view==="knowledge" || view==="tasks" || view==="agents" ? "ask" : view} navigate={navigate} focus={focus} />
           </div>}
     </main>
     <EvalDrawer open={modal === "eval"} onClose={() => setModal("")} storeId={selected || "store_001"}/>

@@ -15,6 +15,57 @@ test("公开补货只读核验",async({page})=>{
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
+test("公开四场景只读隔离、重置与拦截伪造付费头",async({browser})=>{
+  test.skip(!!process.env.XINGFAN_DELIVERY);
+  const ctxA = await browser.newContext();
+  const ctxB = await browser.newContext();
+  const pageA = await ctxA.newPage();
+  const pageB = await ctxB.newPage();
+  try {
+    await pageA.goto("/?view=demo");
+    await pageB.goto("/?view=demo");
+    await expect(pageA.getByRole("heading",{name:"星帆四场景交互演示"})).toBeVisible();
+    await expect(pageA.locator(".demo-card")).toContainText("本地规则实时计算");
+    await pageA.getByRole("button",{name:/智能补货/}).click();
+    await pageB.getByRole("button",{name:/智能补货/}).click();
+    await expect(pageA.locator(".demo-card")).toContainText("2026-12-13");
+    await expect(pageA.locator(".demo-card")).toContainText("53 件");
+    await expect(pageA.locator(".demo-card")).toContainText("60 件（5 箱）");
+
+    await pageA.getByLabel("试算在途件数").fill("20");
+    await expect(pageA.locator(".demo-card")).toContainText("41 件");
+    // Visitor B stays isolated from Visitor A's local simulation.
+    await expect(pageB.locator(".demo-card")).toContainText("53 件");
+
+    await pageA.getByRole("button",{name:"异常恢复"}).click();
+    await expect(pageA.locator(".demo-card")).toContainText("合成流程回放");
+    await pageA.getByRole("button",{name:"RSI 改进"}).click();
+    await expect(pageA.locator(".demo-card")).toContainText("合成流程回放");
+    await pageA.getByRole("button",{name:"重置场景"}).click();
+    await expect(pageA.getByRole("heading",{name:"经营异常调查"})).toBeVisible();
+
+    // Production preview mode blocks spoofed API keys and Pi engine calls.
+    const apiBase = "http://127.0.0.1:18343";
+    const piRes = await pageA.request.post(apiBase + "/api/chat/stream", {
+      headers: { "X-LLM-API-Key": "sk-spoofed-1234567890" },
+      data: { question: "昨天店里一共收到了多少实付金额？", store_id: "store_001", mode: "agent", engine: "pi" },
+    });
+    expect(piRes.status()).toBe(403);
+
+    const ruleRes = await pageA.request.post(apiBase + "/api/chat/stream", {
+      headers: { "X-LLM-API-Key": "sk-spoofed-1234567890" },
+      data: { question: "昨天店里一共收到了多少实付金额？", store_id: "store_001", mode: "agent" },
+    });
+    expect(ruleRes.status()).toBe(200);
+    const body = await ruleRes.text();
+    expect(body).not.toContain("model_usage");
+    expect(body).toContain("complete");
+  } finally {
+    await ctxA.close();
+    await ctxB.close();
+  }
+});
+
 test("手机补充在途，桌面退回，运营改量重提并复盘",async({browser})=>{
   test.skip(!process.env.XINGFAN_DELIVERY);
   test.setTimeout(180000);

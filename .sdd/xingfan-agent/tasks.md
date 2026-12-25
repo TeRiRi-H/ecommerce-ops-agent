@@ -317,21 +317,21 @@
 
 ### TASK-026 · 交付只读四场景和访客隔离
 
-- [ ] 在公开入口和 workbench.py 服务端限制写入与付费调用。四场景标识规则试算、合成回放或脱敏实测，展示数据日期和版本。
+- [x] 在公开入口和 workbench.py 服务端限制写入与付费调用。四场景标识规则试算、合成回放或脱敏实测，展示数据日期和版本。
 - 追踪至 REQ-014、REQ-026、NFR-008、NFR-001、NFR-004 → DES-012、DES-023 → PLAN-007，对应原任务 13。
 - 前置为 TASK-025。可与 TASK-027、TASK-028 并行。
 - 扩展 frontend/tests/delivery.spec.ts。无登录遍历四场景和重置，两个访客互不影响。使用模拟请求头测试付费拦截，检查服务端调用记录和数据库均无业务变更。
 
 ### TASK-027 · 从空环境验证 Full 启动和恢复
 
-- [ ] 扩展 docker-compose.yml、DEPLOY.md 和拟建 scripts/initialize_sandbox.py。按 Demo / Full 分离 Compose Profiles，预留 Advanced，隔离服务配置、数据卷与健康检查，明确无 Key 时的可用路径。
+- [x] 扩展 docker-compose.yml、DEPLOY.md 和拟建 scripts/initialize_sandbox.py。按 Demo / Full 分离 Compose Profiles，预留 Advanced，隔离服务配置、数据卷与健康检查，明确无 Key 时的可用路径。
 - 追踪至 REQ-014、REQ-026、NFR-008、NFR-003、NFR-004 → DES-012、DES-023 → PLAN-007，对应原任务 13。
 - 前置为 TASK-025。可与 TASK-026、TASK-028 并行。
 - 验收时，在干净环境依部署说明启动两次，重复装载后导入批次、用户、任务和审批历史均保留。重启 Worker，主管批准后只恢复一次。核对无企业 ERP 与外部观测仍可演示。
 
 ### TASK-028 · 独立复现基线并接入普通 CI
 
-- [ ] 在 scripts/evaluate_agent.py 和 .github/workflows/ci.yaml 增加无密钥复现、脚本重复初始化与冒烟检查。实模实验另行启用并限制费用。
+- [x] 在 scripts/evaluate_agent.py 和 .github/workflows/ci.yaml 增加无密钥复现、脚本重复初始化与冒烟检查。实模实验另行启用并限制费用。
 - 追踪至 REQ-014、REQ-026、NFR-008、NFR-004 → DES-012、DES-023 → PLAN-007，对应原任务 13。
 - 前置为 TASK-025。可与 TASK-026、TASK-027 并行。
 - 验收时，在无前端、无真实 ERP 环境两次执行 python scripts/evaluate_agent.py --out tmp/rules.json，保留各次副本。逐题业务结果一致，报告可追溯。常规作业未调用付费模型。

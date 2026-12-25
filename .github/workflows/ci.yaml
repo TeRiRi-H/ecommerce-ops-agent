@@ -5,6 +5,14 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      run_live_eval:
+        description: "Opt-in paid model eval (max 5 cases, requires OPENAI_API_KEY secret)"
+        required: false
+        default: "false"
+        type: choice
+        options: ["false", "true"]
 
 jobs:
   backend-tests:
@@ -76,6 +84,18 @@ jobs:
           PYTHONPATH: src
         run: python -m pytest -v tests
 
+      - name: Keyless idempotent init & reproducible benchmark checks
+        env:
+          PYTHONPATH: src
+        run: |
+          python scripts/initialize_sandbox.py --mode demo --db tmp/ci-demo.sqlite3 --duckdb tmp/ci-demo.duckdb
+          python scripts/initialize_sandbox.py --mode demo --db tmp/ci-demo.sqlite3 --duckdb tmp/ci-demo.duckdb
+          python scripts/evaluate_agent.py --out tmp/rules-1.json
+          python scripts/evaluate_agent.py --out tmp/rules-2.json
+          python -c "import json; r1,r2=[json.load(open(f,encoding='utf-8')) for f in ('tmp/rules-1.json','tmp/rules-2.json')]; assert r1['model_calls']==0 and r2['model_calls']==0; assert [(x['question'],x['actual'],x['final_pass'],x['failure']) for x in r1['results']]==[(x['question'],x['actual'],x['final_pass'],x['failure']) for x in r2['results']]"
+          python scripts/evaluate_agent.py --suite xingfan --out tmp/xingfan-150.json
+          python -c "import json; r=json.load(open('tmp/xingfan-150.json',encoding='utf-8')); assert r['executed']==150 and r['final_pass']==150 and r['model_calls']==0"
+
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
@@ -110,3 +130,23 @@ jobs:
         run: |
           npx tsc --noEmit
           npm run build
+
+  live-model-eval:
+    if: github.event_name == 'workflow_dispatch' && inputs.run_live_eval == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install backend dependencies
+        run: pip install -r requirements.txt
+      - name: Run bounded opt-in live model eval
+        env:
+          PYTHONPATH: src
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_BASE_URL: ${{ vars.OPENAI_BASE_URL || 'https://api.deepseek.com/v1' }}
+          OPENAI_MODEL: ${{ vars.OPENAI_MODEL || 'deepseek-flash' }}
+        run: python scripts/evaluate_agent.py --live --limit 5 --out tmp/live-5.json
