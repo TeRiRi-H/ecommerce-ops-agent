@@ -13,6 +13,7 @@ from app.api.routers.supply import router as supply_router
 from app.api.routers.tasks import router as tasks_router
 from app.api.routers.plans import router as plans_router
 from app.api.routers.workbench import router as workbench_router
+from app.api.routers.workflows import router as workflows_router
 from app.config import get_settings
 
 settings = get_settings()
@@ -49,6 +50,7 @@ app.include_router(router=supply_router, prefix="/api")
 app.include_router(router=tasks_router, prefix="/api")
 app.include_router(router=plans_router, prefix="/api")
 app.include_router(router=workbench_router, prefix="/api")
+app.include_router(router=workflows_router, prefix="/api")
 
 
 @app.get("/v1/api/health/liveness", tags=["health"])
