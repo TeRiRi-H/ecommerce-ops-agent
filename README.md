@@ -1,8 +1,29 @@
 # 星帆 · 电商经营 Agent & Text2SQL 工作台
 
-**v1.3 制度与记忆**　[体验合成回放](http://teririh.icu/?view=knowledge) · [Full 配置与复查步骤](docs/v1.3.md) · [补货审批](docs/v1.2.md)。按店检索制度、确认候选并核对采购箱规。公开页面不上传或保存业务文件。
+**v1.0–v2.3 电商经营 Agent 平台**　[在线演示（v2.3 只读 Preview）](https://ops.teririh.icu/) · [场景回放](https://ops.teririh.icu/?view=demo) · [CRM 客户](https://ops.teririh.icu/?view=crm) · [营销收件箱](https://ops.teririh.icu/?view=campaigns) · [工作流画布](https://ops.teririh.icu/?view=workflows) · [开发者中心](https://ops.teririh.icu/?view=developer) · [制度与记忆](https://ops.teririh.icu/?view=knowledge) · [任务中心](https://ops.teririh.icu/?view=tasks)
 
-**v1.0 智能工作台**　选择渠道，点击“开始调查”，按近 7 天实付销售额找出热销前十，逐款核对全店库存。结果区分预警、已核实无命中和证据不足。默认支持免 Key 的本地规则，可选 Pi 工具循环。查看 [v1.0 运行与验证](docs/v1.0.md) 和 [SDD 任务清单](.sdd/xingfan-agent/tasks.md)。
+[English](README.en.md) · [部署手册](DEPLOY.md) · [架构与时序](docs/architecture.md) · [API 参考](docs/api.md) · [最终验证记录](docs/final-verification.md) · [SDD 任务清单（64/64）](.sdd/xingfan-agent/tasks.md)
+
+## 版本演进与交付清单（v1.0–v2.3 + v3.0 评审）
+
+| 版本 | 核心能力 | 持久化与运行形态 | 说明 |
+| --- | --- | --- | --- |
+| v1.0 | 经营工作台与只读 Pi 调查（`TASK-001`–`005`） | DuckDB 只读沙箱 + 可选 Node 24 Pi | [docs/v1.0.md](docs/v1.0.md) |
+| v1.1 | 多 Agent 角色、声明式 Skills 与任务中心（`TASK-006`–`010`） | Full PostgreSQL + Redis + Worker | [docs/v1.1.md](docs/v1.1.md) |
+| v1.2 | 只读 ERP MCP、补货委托与审批恢复（`TASK-011`–`017`） | Full PostgreSQL + stdio ERP MCP | [docs/v1.2.md](docs/v1.2.md) |
+| v1.3 | 制度检索、记忆确认与定时复查（`TASK-030`–`035`, `018`–`019`） | Full PG/pgvector + Redis + RabbitMQ + MinIO + APScheduler + OTel | [docs/v1.3.md](docs/v1.3.md) |
+| v1.6 | 本地 Trace、`Xingfan-Eval` 150 基准、受控 RSI 与隔离交付（`TASK-020`–`029`） | Full PostgreSQL（rev 9–10）+ 冻结清单 | [docs/v1.6.md](docs/v1.6.md) |
+| v1.4 | 隔离业务模拟器、CRM 客户账本与 RFM 分群（`TASK-036`–`040`） | 隔离内存态 Demo 账本（重启重置） | [docs/v1.4.md](docs/v1.4.md) |
+| v1.5 | 八角色注册、并行 Blackboard 重规划与选客营销草案（`TASK-041`–`044`） | 隔离内存态 Demo 展示 | [docs/v1.5.md](docs/v1.5.md) |
+| v1.7 | 声明式工作流编译器、锁版审批与日报模板（`TASK-045`–`047`） | 隔离内存态 Demo 展示 | [docs/v1.7.md](docs/v1.7.md) |
+| v1.8 | 主动任务收件箱、营销活动账本、A/B 闭环与三视角入口（`TASK-048`–`053`） | 隔离内存态 Demo 展示 | [docs/v1.8.md](docs/v1.8.md) |
+| v2.0 | React Flow 可视化工作流画布、试跑与回滚（`TASK-054`–`055`） | 隔离内存态 Demo 展示 | [docs/v2.0.md](docs/v2.0.md) |
+| v2.1 | VIP 退款关怀（C）、受限开发者中心与隔离故障实验室（`TASK-056`–`058`） | 隔离内存态 Demo 展示 | [docs/v2.1.md](docs/v2.1.md) |
+| v2.2 | 自然语言工作流草稿生成与每周经营报告（D）（`TASK-059`–`060`） | 隔离内存态 Demo 展示 | [docs/v2.2.md](docs/v2.2.md) |
+| v2.3 | Advanced 可插拔检索投影与 Prometheus/Loki/Langfuse 适配（`TASK-061`–`063`） | 可选 Profile，默认关闭 | [docs/v2.3.md](docs/v2.3.md) |
+| v3.0 候选 | 长期 Mission 与外部 A2A 信任边界（`TASK-064`） | 仅书面评审，无运行时改动 | [评审稿](docs/plans/2026-12-25-v3-mission-a2a-review.md) |
+
+> v1.0–v1.3 与 v1.6 已在 CI 中接入真实 PostgreSQL/pgvector、Redis、RabbitMQ 与 MinIO 验证持久化与恢复；v1.4–v1.5 与 v1.7–v2.3 展示模块采用隔离内存态存储（`src/app/modules/*`），适合功能展示与回放。
 
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.116%2B-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
@@ -17,7 +38,7 @@
 
 ![经营概览，按渠道拆分 GMV 变化并查看商品明细](docs/overview.png)
 
-> 截图取自 2026-12-13 的本地模拟数据，日期与金额随沙箱初始化变化。[原在线演示](http://teririh.icu/) 的版本可能滞后。仅在本地或可信 HTTPS 环境配置自己的密钥。
+> 截图取自 2026-12-13 的本地模拟数据，日期与金额随沙箱初始化变化。[在线演示](https://ops.teririh.icu/) 运行 v2.3 只读 Preview 模式（免登录、免 Key、零付费调用、零共享写入）。仅在本地或可信 HTTPS 环境配置自己的密钥。
 
 ## 两分钟走完一次经营复盘
 
@@ -225,7 +246,7 @@ python -m pytest -v tests
 
 ## 在线部署
 
-支持 **云服务器（Nginx + systemd / Docker Compose）** 与 **Vercel + Render 免费托管**，完整步骤与 Nginx SSE 反代配置见 [DEPLOY.md](./DEPLOY.md)。
+线上公开演示已部署在 [https://ops.teririh.icu/](https://ops.teririh.icu/)（只读 Preview 模式）。同时支持 **云服务器（Nginx + Docker Compose）** 与 **Vercel + Render 托管**，完整步骤与 Nginx SSE 反代配置见 [DEPLOY.md](./DEPLOY.md)。
 
 ```bash
 # Docker Compose 一键启动

@@ -22,7 +22,7 @@
 | --- | --- | --- | --- |
 | 健康与店铺 | `GET /api/health`、`GET /api/stores` | 公开或已登录 | 服务健康、Pi 启用状态、授权店铺与最新日期 |
 | 即时问数 SSE | `POST /api/chat/stream` | `mode: generate\|agent`, `engine: auto\|pi` | SSE 流式输出；`preview` 下 `pi` 返回 `403`，忽略个人 Key |
-| 公开四场景 | `GET /api/demo/scenarios?store_id=...` | 读权限（公开只读） | 返回 4 个场景、`provenance`、`data_date`、`paid_calls: 0` |
+| 公开演示场景 | `GET /api/demo/scenarios?store_id=...` | 读权限（公开只读） | 返回 6 个场景（v1.6 四场景 + v1.8 A/B）、`provenance`、`data_date`、`paid_calls: 0` |
 | 任务中心 | `POST /api/tasks`、`GET /api/tasks`、`GET /api/tasks/{tid}` | Full `create`/`read` + `Idempotency-Key` | 创建返回 `202`；详情含 `runs`、`usage`、`actions` |
 | 任务续读 | `GET /api/tasks/{tid}/events?after=N` | 支持 `Last-Event-ID`（优先） | 游标过期/越界返回 `410`，失权返回 `403` |
 | 补货与授权 | `POST /api/tasks/{tid}/grants`、`/plan`、`/supply` | `operator` / `reviewer` + `expected_version` | 同事务写单据、回执、额度和 outbox |
@@ -35,6 +35,12 @@
 | RSI 对比 | `GET /api/improvement/{store}` | Demo 返回合成回放；Full 需 `inspect` | 返回店铺版本指针、历史发布与候选列表 |
 | RSI 提案/评测 | `POST /api/improvement/{store}/candidates`、`/{cid}/evaluate` | `propose_improvement` / `evaluate` | 校验 dev-only、安全策略、旧 16 题 + holdout 门禁 |
 | RSI 发布/回滚 | `POST /api/improvement/{store}/candidates/{cid}/publish`、`/reject`、`/rollback` | `publish_improvement` + `expected_version` | 乐观锁单店切换或追加回滚记录 |
+| CRM 与模拟交易（v1.4） | `GET /api/crm/{store}/overview`、`/customers`，`POST /segments`、`/followups`、`/imports/preview`、`/imports/activate`，`POST /api/simulations/{store}/events`、`/reset`、`/replay` | `preview` 只读，写操作 `403` | 隔离内存态演示账本，支持 RFM、冻结分群、导入校验与事件重放 |
+| 多 Agent 草案（v1.5） | `GET /api/multi-agent/registry`，`POST /api/multi-agent/{store}/drafts`、`/plan-run` | 校验店铺授权 | 八角色能力注册、结构化并行计划与选客营销草案（内存态） |
+| 声明式与可视化工作流（v1.7/v2.0/v2.2） | `GET /api/workflows/{store}`，`POST /validate`、`/{workflow_id}/publish`、`/{workflow_id}/rollback`、`/runs`、`/runs/{run_id}/decide`、`/nl-draft` | `preview` 仅允许 `dry_run=true` 试跑 | 安全编译、锁版审批、自然语言草稿与 React Flow 画布数据（内存态） |
+| 主动收件箱与营销 A/B（v1.8） | `GET /api/campaigns/{store}`，`POST /scenario-a`、`/scenario-b`、`/{campaign_id}/approve`、`/{campaign_id}/send-simulated` | `preview` 只读，无真实外发 | 主动收件箱、毛利/库存校验、并发审批与模拟回执（内存态） |
+| 开发者工具与故障实验室（v2.1） | `GET /api/developer/topology`、`/mcp-inspect`，`GET/POST /api/lab/runs`，`POST /api/lab/reset`、`POST /api/lab/{store}/refund-care` | `preview` 禁止注入/重置/写关怀；白名单只读 MCP | 逻辑拓扑、任意地址拦截、隔离故障实验室与 VIP 退款关怀（内存态） |
+| Advanced 观测（v2.3） | `GET /api/advanced/metrics`、`/status` | 默认全部关闭 | Prometheus 指标导出与 Loki/Langfuse/ES 可选开关状态 |
 
 ## 3. 错误码规范
 

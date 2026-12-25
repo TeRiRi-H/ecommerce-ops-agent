@@ -1,6 +1,6 @@
 # 星帆系统架构与核心时序图
 
-[英文入口](../README.en.md) · [API 参考](api.md) · [部署手册](../DEPLOY.md) · [v1.6 交付报告](v1.6.md)
+[英文入口](../README.en.md) · [在线演示](https://ops.teririh.icu/) · [API 参考](api.md) · [部署手册](../DEPLOY.md) · [v1.6 交付报告](v1.6.md) · [最终验证记录](final-verification.md)
 
 ## 1. 分层架构与运行边界
 
@@ -8,20 +8,22 @@
 flowchart TB
   subgraph Client["Next.js 16 前端（同一套身份与任务详情）"]
     Ask["智能工作台 (ask)"]
-    Demo["公开四场景 (demo)"]
+    Demo["公开场景演示 (demo, 6 场景)"]
     Ops["经营概览 / 补货 / 日报"]
     Tasks["任务中心 & RunTrace"]
     KB["制度与记忆"]
     Eval["EvalDrawer / 150 基准 / RSI Compare"]
+    ExtUI["CRM / 营销收件箱 / React Flow 画布 / 开发者中心"]
   end
 
   subgraph Edge["FastAPI 后端（/api）"]
-    WB["workbench.py (SSE + 四场景只读)"]
+    WB["workbench.py (SSE + 六场景只读)"]
     TK["tasks.py (幂等命令 + 续读 SSE)"]
     SP["supply.py / plans.py"]
     KN["knowledge.py"]
     EV["evaluation.py"]
     IM["improvement.py"]
+    ExtAPI["crm / multi_agent / workflows / campaigns / lab / advanced"]
   end
 
   subgraph Runtime["隔离执行与控制层"]
@@ -41,6 +43,7 @@ flowchart TB
     MQ["RabbitMQ (domain_outbox Topic)"]
     MinIO["MinIO (私有制度对象)"]
     OTLP["可选 OTLP / 观测接收端 (默认关闭)"]
+    Mem["隔离内存态展示存储 (v1.4–v2.3 src/app/modules/*)"]
   end
 
   Client --> Edge
@@ -61,6 +64,7 @@ flowchart TB
   IM --> RSI
   IM --> PG
   EV -.脱敏白名单导出.-> OTLP
+  ExtAPI --> Mem
 ```
 
 ## 2. 从问数、补货授权、Worker 重启恢复到 RSI 闭环时序

@@ -63,4 +63,4 @@ git diff --check
 - 更新演示、运行条件与已知限制。每次修改只暂存本任务文件，检查暂存差异，提交并推送 GitHub，核对远端提交号和工作流结果。远端有新提交先比对，避免覆盖他人工作。未成功推送或检查未完成时分别标注状态。
 
 - 使用隔离 TEST_FULL_DSN 和 TEST_REDIS_URL 验证 Full，执行 `python scripts/check_delivery.py`。按 CI 安装锁定的 Pi 依赖后运行 `npm --prefix pi-runtime run typecheck`。v1.3 起在独立服务运行真实队列、对象存储和 pgvector 集成，缺少服务仅可记跳过。保留无服务的 Demo 回归。
-- 每版以同一提交产出 README、版本说明、样例数据、验收记录、CI 链接、演示与回退证据。已授权的实现版本验收后按既有部署方式发布至 [teririh.icu](http://teririh.icu/)，仅暴露公开 Demo。先检查候选健康、静态资源、SSE、P103 和新增场景，再切流并复查访客零付费、零共享写入，失败切回兼容版本。Full 和 Advanced 另行隔离验证。文档提交只走 GitHub。
+- 每版以同一提交产出 README、版本说明、样例数据、验收记录、CI 链接、演示与回退证据。已授权的实现版本验收后按既有部署方式发布至 [ops.teririh.icu](https://ops.teririh.icu/)，仅暴露公开 Demo。先检查候选健康、静态资源、SSE、P103 和新增场景，再切流并复查访客零付费、零共享写入，失败切回兼容版本。Full 和 Advanced 另行隔离验证。文档提交只走 GitHub。

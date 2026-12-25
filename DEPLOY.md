@@ -1,6 +1,6 @@
 # 部署、初始化与复现指南（星帆 · 电商经营 Agent）
 
-[英文入口](README.en.md) · [v1.6 交付报告](docs/v1.6.md) · [架构与时序](docs/architecture.md) · [API 参考](docs/api.md)
+[在线演示](https://ops.teririh.icu/) · [英文入口](README.en.md) · [v1.6 交付报告](docs/v1.6.md) · [最终验证记录](docs/final-verification.md) · [架构与时序](docs/architecture.md) · [API 参考](docs/api.md)
 
 项目按 **Demo / Full / Advanced / Benchmark** 四种隔离路径组织，避免相互串库或误触付费模型调用。
 

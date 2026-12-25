@@ -13,13 +13,22 @@ Xingfan is an AI-native e-commerce operations agent workbench combining determin
 | v1.2 | ERP read-only MCP, replenishment grants & approval recovery (`TASK-011`–`017`) | Delivered ([docs/v1.2.md](docs/v1.2.md)) |
 | v1.3 | pgvector/Redis/RabbitMQ/MinIO/OTel & policy review (`TASK-030`–`035`, `018`–`019`) | Delivered ([docs/v1.3.md](docs/v1.3.md)) |
 | v1.6 | Local Trace, optional export, `Xingfan-Eval` 150, controlled RSI & reproducible delivery (`TASK-020`–`029`) | Delivered ([docs/v1.6.md](docs/v1.6.md)) |
-| v1.4–v1.5, v1.7+ | Transaction simulator/CRM, 8-role marketing drafts, declarative workflows, A/B campaigns | Planned in [SDD tasks](.sdd/xingfan-agent/tasks.md) |
+| v1.4 | Isolated business simulator, CRM customer ledger, import contracts & RFM segments (`TASK-036`–`040`) | Delivered ([docs/v1.4.md](docs/v1.4.md), in-memory demo) |
+| v1.5 | 8-role registry, parallel Blackboard replanning & selected-customer marketing drafts (`TASK-041`–`044`) | Delivered ([docs/v1.5.md](docs/v1.5.md), in-memory demo) |
+| v1.7 | Declarative workflow compiler, version-locked approvals & daily report template (`TASK-045`–`047`) | Delivered ([docs/v1.7.md](docs/v1.7.md), in-memory demo) |
+| v1.8 | Proactive inbox, campaign ledger, A/B closed-loop & 3-perspective navigation (`TASK-048`–`053`) | Delivered ([docs/v1.8.md](docs/v1.8.md), in-memory demo) |
+| v2.0 | React Flow visual workflow canvas, dry-run & version rollback (`TASK-054`–`055`) | Delivered ([docs/v2.0.md](docs/v2.0.md), in-memory demo) |
+| v2.1 | VIP refund care (C), restricted developer center & isolated fault lab (`TASK-056`–`058`) | Delivered ([docs/v2.1.md](docs/v2.1.md), in-memory demo) |
+| v2.2 | Natural-language workflow draft generation & weekly report runner (D) (`TASK-059`–`060`) | Delivered ([docs/v2.2.md](docs/v2.2.md), in-memory demo) |
+| v2.3 | Advanced pluggable search projection & Prometheus/Loki/Langfuse adapters (`TASK-061`–`063`) | Delivered ([docs/v2.3.md](docs/v2.3.md), optional profile) |
+| v3.0 | Long-horizon Mission & external A2A trust boundary (`TASK-064`) | Candidate Review Only ([review doc](docs/plans/2026-12-25-v3-mission-a2a-review.md)) |
 
 ## Three Entry Points
 
 1. **Online Demo (Zero login, zero API key, zero shared writes)**
-   - Visit the public showcase view (`/?view=demo`) or start locally with `docker compose up -d --build`.
-   - Includes four read-only scenarios explicitly labeled `本地规则实时计算` (live deterministic rules) or `合成流程回放` (synthetic replay): **Investigation**, **P103 Restock**, **Fault Recovery**, and **RSI Improvement**.
+   - Live deployment: **https://ops.teririh.icu/** (v2.3 read-only preview mode; HTTP redirects to HTTPS).
+   - Public scenario showcase: **https://ops.teririh.icu/?view=demo** (6 scenarios covering v1.6 core 4 + v1.8 A/B), or start locally with `docker compose up -d --build`.
+   - Includes read-only scenarios explicitly labeled `本地规则实时计算` (live deterministic rules) or `合成流程回放` (synthetic replay): **Investigation**, **P103 Restock**, **Fault Recovery**, **RSI Improvement**, **A · Overstock Campaign**, and **B · High-Value Recall**.
    - Preview mode rejects `engine="pi"` with HTTP `403` and strips any personal `X-LLM-API-Key` / `api_key`.
 2. **Full Stack (Isolated PostgreSQL + pgvector, Redis, RabbitMQ, MinIO, Worker)**
    - Start with `docker compose --profile full up -d --build`.
@@ -39,5 +48,6 @@ Xingfan is an AI-native e-commerce operations agent workbench combining determin
 - **No real purchasing, inventory write-back, coupons, or external messaging**: approvals only record sandbox plan state.
 - **No auto-approval or self-modifying code**: RSI may only propose diffable text edits for registered Skills or controlled Prompts; forbidden mutations (e.g., treating unknown in-transit as `0`, skipping approval, cross-store access, formula edits) are rejected deterministically.
 - **Separate reporting**: deterministic rules, mocked fixtures, live model runs, and fault injections are always reported separately. Unknown token/price cost is kept `unknown` (`null`), never filled as `0`.
+- **In-memory showcase scope for v1.4–v2.3**: v1.0–v1.3 and v1.6 persist to PostgreSQL (`full.MIGRATIONS` rev 1–10) with real middleware in CI. v1.4–v1.5 and v1.7–v2.3 demo modules (`src/app/modules/*`) use isolated in-memory state seeded on startup (suitable for demo/showcase; state resets on backend restart).
 - **Optional external observability**: off by default (`OBSERVABILITY_EXPORT_ENABLED=false`). Outages do not interrupt business execution or re-run model calls.
-- **Artifacts not yet executed in the local keyless session**: live paid model benchmark runs and recorded walkthrough video are listed explicitly as pending in [docs/v1.6.md](docs/v1.6.md).
+- **Verification & pending manual artifacts**: see [docs/final-verification.md](docs/final-verification.md) for clean-baseline test runs, CI records, and live-site checks. Live paid model runs on `Xingfan-Eval` 150 and walkthrough video recording remain opt-in/manual.

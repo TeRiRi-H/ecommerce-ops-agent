@@ -552,8 +552,8 @@
 
 ## 最终验证
 
-- [ ] 后端单测、协议、跨进程和浏览器集成通过，保留实际运行记录。
-- [ ] 类型检查、Lint、构建与免 Key 基线通过，旧客户端可用。
-- [ ] 权限、迁移、回执丢失、重启、回滚和故障降级演练完成。
-- [ ] 当版和前序需求与对应验收（全路线 V01–V58） 均有可核对结果，150 条样本目标与实测题数分开统计。
-- [ ] GitHub 提交号、CI、演示和复现报告一致。正式自动送审依赖 Q1 的业务确认，未确认时维持关闭。
+- [x] 后端单测、协议、跨进程和浏览器集成通过，保留实际运行记录（见 [docs/final-verification.md](../../docs/final-verification.md)：干净基线 `a61d208` 本机 `pytest` 94 passed / 26 skipped、`test_pi_loop.py` 8 passed / 1 skipped、Playwright 4 份 spec 8 passed / 1 skipped；CI `51766540499` 含真实 PG/pgvector/Redis/RabbitMQ/MinIO 112 passed / 8 skipped、Pi SDK 9 passed）。
+- [x] 类型检查、Lint、构建与免 Key 基线通过，旧客户端可用（`pi-runtime` `tsc`、前端 `eslint` / `tsc --noEmit` / `next build --webpack` 均为 exit 0；Demo 幂等初始化连跑 2 次一致；核心基线 14/14 + 2/2 两次一致，`model_calls=0`）。
+- [x] 权限、迁移、回执丢失、重启、回滚和故障降级演练完成（自动化单测与 GitHub Actions `51766540499` 真实中间件覆盖通过；注：本机 Docker Desktop 未启动，未在宿主机重复执行 `docker compose --profile full restart worker`）。
+- [x] 当版和前序需求与对应验收（全路线 V01–V58） 均有可核对结果，150 条样本目标与实测题数分开统计（免 Key 本地规则 `150/150`、`model_calls=0`；历史 DeepSeek Flash 实模 `14/14` + 2 澄清 + 3 注入修正；`Xingfan-Eval 150` 付费实模未执行 `0/150`；详见 [docs/final-verification.md](../../docs/final-verification.md)）。
+- [ ] GitHub 提交号、CI、演示和复现报告一致。正式自动送审依赖 Q1 的业务确认，未确认时维持关闭。（`a61d208` 线上 [ops.teririh.icu](https://ops.teririh.icu/) 与 CI `51766540499` 已核对一致；本轮文档与验证记录尚未提交推送，演示录屏待可选人工补录；正式自动送审维持关闭。）
